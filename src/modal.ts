@@ -379,7 +379,7 @@ export function createModal(doc: Document): Modal {
   };
 }
 
-export function showToast(doc: Document, message: string, durationMs = TOAST_MS): void {
+export function showToast(doc: Document, message: string, durationMs: number = TOAST_MS): void {
   const { host, root } = mountHost(doc);
   root.append(el(doc, 'div', 'toast', message));
   setTimeout(() => {
@@ -449,7 +449,7 @@ Green checkmark for text that needs no fix. Appears centred over the checked tex
 export function showApproval(
   doc: Document,
   at: Anchor | Point | null,
-  durationMs = APPROVAL_MS,
+  durationMs: number = APPROVAL_MS,
 ): void {
   const { host, root } = mountHost(doc);
   const badge = el(doc, 'div', 'approval', '✓');

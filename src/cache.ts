@@ -61,7 +61,7 @@ export interface FixCache {
 Results kept most recent first, at most `limit` of them. After a correction the fixed text is also
 stored as already correct, so checking it again right after applying costs no request.
 */
-export function createFixCache(store: CacheStore, limit = DEFAULT_LIMIT): FixCache {
+export function createFixCache(store: CacheStore, limit: number = DEFAULT_LIMIT): FixCache {
   const pending = new Map<string, Promise<FixResult>>();
 
   async function load(): Promise<Entry[]> {

@@ -4,7 +4,10 @@
     "lib": ["es2023"],
     "types": ["node"],
     "allowJs": true,
-    "checkJs": true
+    "checkJs": true,
+    "isolatedDeclarations": false,
+    "declaration": false,
+    "skipLibCheck": true
   },
   "include": ["build.mjs", "eslint.config.js", "vitest.config.ts"]
 }

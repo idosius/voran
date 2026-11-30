@@ -19,12 +19,16 @@
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,
     "useUnknownInCatchVariables": true,
+    "noUncheckedSideEffectImports": true,
 
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "erasableSyntaxOnly": true,
+    "isolatedDeclarations": true,
+    "declaration": true,
+    "libReplacement": false,
     "forceConsistentCasingInFileNames": true,
-    "skipLibCheck": true
+    "skipLibCheck": false
   },
   "include": ["src", "tests"]
 }
