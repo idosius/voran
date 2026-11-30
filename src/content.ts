@@ -1,15 +1,7 @@
-import { MAX_INPUT_CHARS } from './constants';
+import { runCorrection } from './flow';
 import { type BackgroundRequest, type FixResponse, isStartMessage } from './messages';
-import {
-  type Anchor,
-  type ErrorAction,
-  type Point,
-  createModal,
-  showApproval,
-  showPending,
-  showToast,
-} from './modal';
-import { type Target, anchorRect, applyReplacement, captureTarget } from './replace';
+import type { Point } from './modal';
+import { type Target, captureTarget } from './replace';
 
 const LOADED_FLAG = '__voranLoaded';
 
@@ -35,72 +27,6 @@ async function openOptions(): Promise<void> {
   }
 }
 
-async function showErrorModal(message: string, action?: ErrorAction): Promise<void> {
-  const modal = createModal(document);
-  modal.showError(message, action);
-  await modal.closed;
-}
-
-// Status feedback is drawn over the selected text; the mouse position is the fallback when the
-// selection has no usable box (e.g. it was cleared while waiting).
-function statusSpot(target: Target, point: Point | null): Anchor | Point | null {
-  const rect = anchorRect(document, target);
-  return rect !== null && (rect.width > 0 || rect.height > 0) ? rect : point;
-}
-
-async function run(
-  selectionText: string,
-  captured: Target | null,
-  point: Point | null,
-): Promise<void> {
-  const target: Target =
-    captured === null || captured.original.trim() === ''
-      ? { kind: 'readonly', original: selectionText }
-      : captured;
-
-  if (target.original.length > MAX_INPUT_CHARS) {
-    await showErrorModal(`Selection too long (max ${String(MAX_INPUT_CHARS)} characters).`);
-    return;
-  }
-
-  const dismissPending = showPending(document, statusSpot(target, point));
-  const response = await requestFix(target.original);
-  dismissPending();
-  if (!response.ok) {
-    await showErrorModal(
-      response.error,
-      response.needsOptions
-        ? {
-            label: 'Open options',
-            run: (): void => {
-              void openOptions();
-            },
-          }
-        : undefined,
-    );
-    return;
-  }
-
-  const { fixed, segments, language: detected } = response.result;
-  if (fixed === target.original) {
-    showApproval(document, statusSpot(target, point));
-    return;
-  }
-
-  const modal = createModal(document);
-  modal.showResult(target.original, fixed, segments, detected);
-  if ((await modal.closed) !== 'apply') {
-    return;
-  }
-
-  const outcome = await applyReplacement(document, target, fixed);
-  if (outcome === 'copied') {
-    showToast(document, 'Corrected text copied to clipboard.');
-  } else if (outcome === 'failed') {
-    showToast(document, 'Could not replace the text.');
-  }
-}
-
 function init(): void {
   const state: { target: Target | null; point: Point | null } = { target: null, point: null };
 
@@ -122,7 +48,18 @@ function init(): void {
     const { point } = state;
     state.target = null;
     state.point = null;
-    void run(message.selectionText, captured, point);
+    void runCorrection(
+      document,
+      {
+        requestFix,
+        openOptions: (): void => {
+          void openOptions();
+        },
+      },
+      message.selectionText,
+      captured,
+      point,
+    );
   });
 }
 
