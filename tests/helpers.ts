@@ -1,4 +1,5 @@
 import { type Mock, vi } from 'vitest';
+import optionsHtml from '../src/options.html?raw';
 import type { PermissionsApi } from '../src/permissions';
 
 /**
@@ -133,4 +134,15 @@ export function fakePermissions(granted: boolean): {
   const contains = vi.fn<PermissionsApi['contains']>(async () => Promise.resolve(granted));
   const request = vi.fn<PermissionsApi['request']>(async () => Promise.resolve(granted));
   return { api: { contains, request }, contains, request };
+}
+
+/**
+Puts the body of `src/options.html` into the document, without its script, as the options page
+tests need the real markup. Built from parsed nodes because `innerHTML` is not allowed.
+*/
+export function mountOptionsPage(): void {
+  const parser = new DOMParser();
+  const parsed = parser.parseFromString(optionsHtml, 'text/html');
+  const nodes = [...parsed.body.children].filter((node) => node.localName !== 'script');
+  document.body.replaceChildren(...nodes.map((node) => document.importNode(node, true)));
 }
