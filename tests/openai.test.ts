@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MODELS } from '../src/constants';
-import { buildSystemPrompt, CorrectionError, fixText } from '../src/correction';
+import { CorrectionError, buildSystemPrompt, fixText } from '../src/correction';
 import { DEFAULT_SETTINGS, type Settings } from '../src/languages';
+import { sentRequest } from './helpers';
 
 const OPENAI: Settings = { ...DEFAULT_SETTINGS, provider: 'openai' };
 
@@ -39,13 +40,12 @@ function fetchReturning(...bodies: unknown[]): ReturnType<typeof vi.fn<typeof fe
   return mock;
 }
 
-function fix(text: string, fetchImpl: typeof fetch): ReturnType<typeof fixText> {
+async function fix(text: string, fetchImpl: typeof fetch): ReturnType<typeof fixText> {
   return fixText(text, 'sk-openai', OPENAI, fetchImpl);
 }
 
-function sentBody(fetchMock: ReturnType<typeof fetchReturning>, call = 0): Record<string, unknown> {
-  const init = fetchMock.mock.calls[call]?.[1];
-  return JSON.parse(init?.body as string) as Record<string, unknown>;
+function sentBody(fetchMock: typeof fetch, call = 0): Record<string, unknown> {
+  return sentRequest(fetchMock, call).body;
 }
 
 describe('fixText with OpenAI', () => {
@@ -118,7 +118,7 @@ describe('fixText with OpenAI', () => {
       incomplete_details: { reason: 'max_output_tokens' },
       output: [],
     };
-    await expect(fix('a', fetchReturning(body))).rejects.toThrow(/too long/);
+    await expect(fix('a', fetchReturning(body))).rejects.toThrow(/too long/u);
   });
 
   it.each([
@@ -184,7 +184,7 @@ describe('fixText with OpenAI', () => {
     ['another 429 code', jsonResponse({ error: { code: 'rate_limit_exceeded' } }, 429)],
     ['a 429 without JSON', new Response('slow down', { status: 429 })],
   ])('keeps the rate-limit message for %s', async (_label, response) => {
-    await expect(fix('a', fetchReturning(response))).rejects.toThrow(/Rate limited/);
+    await expect(fix('a', fetchReturning(response))).rejects.toThrow(/Rate limited/u);
   });
 
   it('names OpenAI in server errors', async () => {

@@ -4,17 +4,20 @@ import { PROVIDER_INFO, type ProviderId } from './providers';
 The subset of `chrome.permissions` needed to check and request API access, so tests can pass a fake.
 */
 export interface PermissionsApi {
-  contains(permissions: { origins: string[] }): Promise<boolean>;
-  request(permissions: { origins: string[] }): Promise<boolean>;
+  contains: (permissions: { origins: string[] }) => Promise<boolean>;
+  request: (permissions: { origins: string[] }) => Promise<boolean>;
 }
 
 /**
 Thrown by `requireApiAccess` when the extension may not reach the provider's API.
 */
 export class NoAccessError extends Error {
-  override readonly name = 'NoAccessError';
-  constructor(provider: ProviderId) {
-    super(`Voran has no access to ${PROVIDER_INFO[provider].host}. Grant it on the options page.`);
+  public override readonly name = 'NoAccessError';
+  public constructor(provider: ProviderId, options?: ErrorOptions) {
+    super(
+      `Voran has no access to ${PROVIDER_INFO[provider].host}. Grant it on the options page.`,
+      options,
+    );
   }
 }
 

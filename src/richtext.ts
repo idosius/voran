@@ -83,9 +83,7 @@ function keepsWhitespace(node: Text): boolean {
 }
 
 /**
-Plain text of a range together with where each character lives in the DOM. Block boundaries and
-<br> become one line break, runs of whitespace collapse like the browser renders them, non-breaking
-spaces become spaces and invisible characters disappear.
+Plain text of a range together with where each character lives in the DOM. Block boundaries and <br> become one line break, runs of whitespace collapse like the browser renders them, non-breaking spaces become spaces and invisible characters disappear.
 */
 export function extractText(range: Range): TextMap {
   const root = range.commonAncestorContainer;
@@ -93,7 +91,7 @@ export function extractText(range: Range): TextMap {
   const positions: (TextPosition | null)[] = [];
   let previousBlock: Element | null | undefined;
 
-  const lineBreak = (): void => {
+  function lineBreak(): void {
     if (chars.length === 0 || chars.at(-1) === '\n') {
       return;
     }
@@ -104,9 +102,9 @@ export function extractText(range: Range): TextMap {
     }
     chars.push('\n');
     positions.push(null);
-  };
+  }
 
-  const visitText = (node: Text): void => {
+  function visitText(node: Text): void {
     const from = node === range.startContainer ? range.startOffset : 0;
     const to = node === range.endContainer ? range.endOffset : node.length;
     if (from >= to) {
@@ -133,14 +131,14 @@ export function extractText(range: Range): TextMap {
       chars.push(out);
       positions.push({ node, offset });
     }
-  };
+  }
 
   if (root instanceof Text) {
     visitText(root);
   } else {
     const walker = root.ownerDocument?.createTreeWalker(
       root,
-      NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+      NodeFilter.SHOW_ELEMENT + NodeFilter.SHOW_TEXT,
     );
     for (
       let node = walker?.nextNode();
@@ -254,19 +252,22 @@ export function planEdits(map: TextMap, fixed: string): Edit[] | null {
 
 function editCommand(doc: Document, fixed: string): boolean {
   try {
-    /* eslint-disable @typescript-eslint/no-deprecated */
-    return fixed === ''
-      ? doc.execCommand('delete', false)
-      : doc.execCommand('insertText', false, fixed);
-    /* eslint-enable @typescript-eslint/no-deprecated */
+    return runEditCommand(doc, fixed);
   } catch {
     return false;
   }
 }
 
+function runEditCommand(doc: Document, fixed: string): boolean {
+  /* eslint-disable @typescript-eslint/no-deprecated */
+  return fixed === ''
+    ? doc.execCommand('delete', false)
+    : doc.execCommand('insertText', false, fixed);
+  /* eslint-enable @typescript-eslint/no-deprecated */
+}
+
 /**
-Apply planned edits last to first, so earlier positions stay valid. Returns false when the page
-detached the text mid-way; the caller should then stop trusting the DOM.
+Apply planned edits last to first, so earlier positions stay valid. Returns false when the page detached the text mid-way; the caller should then stop trusting the DOM.
 */
 export function applyEdits(doc: Document, host: HTMLElement, edits: readonly Edit[]): boolean {
   host.focus();

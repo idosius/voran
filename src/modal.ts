@@ -1,5 +1,5 @@
 import { type DiffSegment, inlineDiff } from './diff';
-import { isChangedSegment, type Segment } from './messages';
+import { type Segment, isChangedSegment } from './messages';
 
 const CSS = `
 :host { all: initial; }
@@ -115,12 +115,12 @@ export interface Modal {
 function el<K extends keyof HTMLElementTagNameMap>(
   doc: Document,
   tag: K,
-  className?: string,
+  styleClass?: string,
   text?: string,
 ): HTMLElementTagNameMap[K] {
   const element = doc.createElement(tag);
-  if (className !== undefined) {
-    element.className = className;
+  if (styleClass !== undefined) {
+    element.className = styleClass;
   }
   if (text !== undefined) {
     element.textContent = text;
@@ -196,6 +196,9 @@ function renderSegments(doc: Document, segments: readonly Segment[]): HTMLElemen
 
 const TOOLTIP_GAP_PX = 6;
 const TOOLTIP_EDGE_PX = 8;
+const HALF = 0.5;
+const TOAST_MS = 3000;
+const APPROVAL_MS = 1600;
 
 /**
 One shared tooltip for every correction. It is `position: fixed` so the dialog's scroll clipping cannot cut it off.
@@ -203,12 +206,12 @@ One shared tooltip for every correction. It is `position: fixed` so the dialog's
 function attachTooltip(doc: Document, tooltip: HTMLElement, diff: HTMLElement): void {
   let current: HTMLElement | undefined;
 
-  const hide = (): void => {
+  function hide(): void {
     current?.removeAttribute('aria-describedby');
     current = undefined;
     tooltip.hidden = true;
-  };
-  const show = (change: HTMLElement): void => {
+  }
+  function show(change: HTMLElement): void {
     if (change === current) {
       return;
     }
@@ -222,23 +225,24 @@ function attachTooltip(doc: Document, tooltip: HTMLElement, diff: HTMLElement): 
     const rect = change.getBoundingClientRect();
     const viewWidth = doc.defaultView?.innerWidth ?? 0;
     const { offsetWidth: width, offsetHeight: height } = tooltip;
-    const centred = rect.left + rect.width / 2 - width / 2;
+    const centred = rect.left + (rect.width - width) * HALF;
     const left = Math.max(TOOLTIP_EDGE_PX, Math.min(centred, viewWidth - width - TOOLTIP_EDGE_PX));
     const above = rect.top - height - TOOLTIP_GAP_PX;
     tooltip.style.left = `${String(left)}px`;
     tooltip.style.top = `${String(above >= TOOLTIP_EDGE_PX ? above : rect.bottom + TOOLTIP_GAP_PX)}px`;
-  };
-  const changeAt = (event: Event): HTMLElement | null =>
-    event.target instanceof Element ? event.target.closest<HTMLElement>('.change') : null;
+  }
+  function changeAt(event: Event): HTMLElement | null {
+    return event.target instanceof Element ? event.target.closest<HTMLElement>('.change') : null;
+  }
 
-  const onEnter = (event: Event): void => {
+  function onEnter(event: Event): void {
     const change = changeAt(event);
     if (change === null) {
       hide();
     } else {
       show(change);
     }
-  };
+  }
   diff.addEventListener('mouseover', onEnter);
   diff.addEventListener('focusin', onEnter);
   diff.addEventListener('mouseleave', hide);
@@ -292,7 +296,7 @@ export function createModal(doc: Document): Modal {
   // True while a correction is shown, so Enter applies it.
   let applyOnEnter = false;
 
-  const onKeydown = (event: KeyboardEvent): void => {
+  function onKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
       event.stopPropagation();
       close('cancel');
@@ -304,7 +308,7 @@ export function createModal(doc: Document): Modal {
     event.preventDefault();
     event.stopPropagation();
     close('apply');
-  };
+  }
   function close(reason: CloseReason): void {
     doc.removeEventListener('keydown', onKeydown, { capture: true });
     host.remove();
@@ -375,7 +379,7 @@ export function createModal(doc: Document): Modal {
   };
 }
 
-export function showToast(doc: Document, message: string, durationMs = 3000): void {
+export function showToast(doc: Document, message: string, durationMs = TOAST_MS): void {
   const { host, root } = mountHost(doc);
   root.append(el(doc, 'div', 'toast', message));
   setTimeout(() => {
@@ -421,7 +425,7 @@ export function showPending(doc: Document, at?: Anchor | Point | null): () => vo
     const { width, height } = pill.getBoundingClientRect();
     const [wantedLeft, wantedTop] =
       'width' in at
-        ? [at.left + (at.width - width) / 2, at.top + (at.height - height) / 2]
+        ? [at.left + (at.width - width) * HALF, at.top + (at.height - height) * HALF]
         : [at.x + POINTER_OFFSET_X_PX, at.y + POINTER_OFFSET_Y_PX];
     const left = clamp(wantedLeft, EDGE_PX, (view?.innerWidth ?? 0) - width - EDGE_PX);
     const top = clamp(wantedTop, EDGE_PX, (view?.innerHeight ?? 0) - height - EDGE_PX);
@@ -442,7 +446,11 @@ const APPROVAL_SIZE_PX = 28;
 Green checkmark for text that needs no fix. Appears centred over the checked text when given an
 `Anchor`, next to the mouse for a `Point`, and in the viewport centre otherwise.
 */
-export function showApproval(doc: Document, at: Anchor | Point | null, durationMs = 1600): void {
+export function showApproval(
+  doc: Document,
+  at: Anchor | Point | null,
+  durationMs = APPROVAL_MS,
+): void {
   const { host, root } = mountHost(doc);
   const badge = el(doc, 'div', 'approval', '✓');
   badge.setAttribute('role', 'status');
@@ -452,17 +460,17 @@ export function showApproval(doc: Document, at: Anchor | Point | null, durationM
   const view = doc.defaultView;
   const viewWidth = view?.innerWidth ?? 0;
   const viewHeight = view?.innerHeight ?? 0;
-  const half = APPROVAL_SIZE_PX / 2;
-  let centreX = viewWidth / 2;
-  let top = viewHeight / 2;
+  const half = APPROVAL_SIZE_PX * HALF;
+  let centreX = viewWidth * HALF;
+  let top = viewHeight * HALF;
   if (at !== null && !('width' in at)) {
     centreX = at.x + POINTER_OFFSET_X_PX + half;
     top = at.y + POINTER_OFFSET_Y_PX;
   } else if (at !== null && hasArea(at)) {
-    centreX = at.left + at.width / 2;
-    top = at.top + (at.height - APPROVAL_SIZE_PX) / 2;
+    centreX = at.left + at.width * HALF;
+    top = at.top + (at.height - APPROVAL_SIZE_PX) * HALF;
   }
-  // translate(-50%) in the animation centres the badge on `left`; keep that centre on screen.
+  // The translate(-50%) in the animation centres the badge on `left`; keep that centre on screen.
   badge.style.left = `${String(clamp(centreX, EDGE_PX + half, viewWidth - EDGE_PX - half))}px`;
   badge.style.top = `${String(clamp(top, EDGE_PX, viewHeight - APPROVAL_SIZE_PX - EDGE_PX))}px`;
   badge.style.transformOrigin = 'center';

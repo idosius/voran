@@ -1,10 +1,10 @@
 import { createFixCache } from './cache';
 import {
   MENU_ID,
+  STORAGE_KEYS_API_KEY,
   STORAGE_KEY_LANGUAGE,
   STORAGE_KEY_PROVIDER,
   STORAGE_KEY_REASON_LANGUAGE,
-  STORAGE_KEYS_API_KEY,
 } from './constants';
 import { CorrectionError, fixText, hasLetters } from './correction';
 import { normalizeSettings } from './languages';
@@ -99,6 +99,9 @@ async function handleFix(text: string): Promise<FixResponse> {
   }
 }
 
+// Returning true keeps the message channel open for the asynchronous reply, although the listener
+// type declares no return value.
+/* eslint-disable @typescript-eslint/strict-void-return */
 chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
   if (!isBackgroundRequest(message)) {
     return false;
@@ -110,3 +113,4 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
   void handleFix(message.text).then(sendResponse);
   return true;
 });
+/* eslint-enable @typescript-eslint/strict-void-return */

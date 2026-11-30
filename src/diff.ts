@@ -23,8 +23,10 @@ export function inlineDiff(original: string, fixed: string): DiffSegment[] {
   if (original === fixed) {
     return [];
   }
-  return diffArrays(tokenize(original), tokenize(fixed)).map((part): DiffSegment => ({
-    kind: part.added ? 'add' : part.removed ? 'remove' : 'equal',
-    text: part.value.join(''),
-  }));
+  return diffArrays(tokenize(original), tokenize(fixed)).map((part): DiffSegment => {
+    return {
+      kind: part.added ? 'add' : part.removed ? 'remove' : 'equal',
+      text: part.value.join(''),
+    };
+  });
 }

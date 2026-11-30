@@ -19,10 +19,10 @@ import {
 import { hasApiAccess, requestApiAccess } from './permissions';
 import {
   DEFAULT_PROVIDER,
-  isProviderId,
-  PROVIDER_INFO,
   PROVIDERS,
+  PROVIDER_INFO,
   type ProviderId,
+  isProviderId,
 } from './providers';
 
 function requireElement<T extends HTMLElement>(id: string, type: new () => T): T {
@@ -115,24 +115,28 @@ showProvider(DEFAULT_SETTINGS.provider);
 
 async function load(): Promise<void> {
   try {
-    const stored = await chrome.storage.local.get([
-      ...Object.values(STORAGE_KEYS_API_KEY),
-      STORAGE_KEY_LANGUAGE,
-      STORAGE_KEY_REASON_LANGUAGE,
-      STORAGE_KEY_PROVIDER,
-    ]);
-    for (const { id } of PROVIDERS) {
-      const apiKey = stored[STORAGE_KEYS_API_KEY[id]];
-      keys[id] = typeof apiKey === 'string' ? apiKey : '';
-    }
-    const settings = normalizeSettings(stored);
-    showSettings(settings.language, settings.reasonLanguage);
-    showProvider(settings.provider);
-    for (const field of fields) {
-      field.disabled = false;
-    }
+    await showStored();
   } catch {
     status.textContent = 'Could not load the saved settings. Reload this page.';
+  }
+}
+
+async function showStored(): Promise<void> {
+  const stored = await chrome.storage.local.get([
+    ...Object.values(STORAGE_KEYS_API_KEY),
+    STORAGE_KEY_LANGUAGE,
+    STORAGE_KEY_REASON_LANGUAGE,
+    STORAGE_KEY_PROVIDER,
+  ]);
+  for (const { id } of PROVIDERS) {
+    const apiKey = stored[STORAGE_KEYS_API_KEY[id]];
+    keys[id] = typeof apiKey === 'string' ? apiKey : '';
+  }
+  const settings = normalizeSettings(stored);
+  showSettings(settings.language, settings.reasonLanguage);
+  showProvider(settings.provider);
+  for (const field of fields) {
+    field.disabled = false;
   }
 }
 
@@ -143,8 +147,7 @@ for (const field of fields) {
 void load();
 
 /**
-Resolves typed text to a stored value: the special value for its label or an empty input, else a
-language id. Undefined when the text names no known language.
+Resolves typed text to a stored value: the special value for its label or an empty input, else a language id. Undefined when the text names no known language.
 */
 function resolve(text: string, special: string, specialLabel: string): string | undefined {
   const trimmed = text.trim();
@@ -154,42 +157,48 @@ function resolve(text: string, special: string, specialLabel: string): string | 
 }
 
 /**
-Writes the whole page state: provider and every provider's key always, the languages only when both
-name a known language. Each save reads the current state, so the order of queued saves does not
-matter.
+Writes the whole page state: provider and every provider's key always, the languages only when both name a known language. Each save reads the current state, so the order of queued saves does not matter.
 */
 async function save(): Promise<void> {
   status.textContent = '';
   const language = resolve(languageInput.value, AUTO_LANGUAGE, AUTO_LABEL);
   const reasonLanguage = resolve(reasonLanguageInput.value, SAME_LANGUAGE, SAME_LABEL);
-  const languagesValid = language !== undefined && reasonLanguage !== undefined;
   const provider = selectedProvider();
-  const trimmed = PROVIDERS.map(({ id }) => [STORAGE_KEYS_API_KEY[id], keys[id].trim()] as const);
   try {
-    await chrome.storage.local.set({
-      [STORAGE_KEY_PROVIDER]: provider,
-      ...Object.fromEntries(trimmed.filter(([, key]) => key !== '')),
-      ...(languagesValid && {
-        [STORAGE_KEY_LANGUAGE]: language,
-        [STORAGE_KEY_REASON_LANGUAGE]: reasonLanguage,
-      }),
-    });
-    const cleared = trimmed.filter(([, key]) => key === '').map(([name]) => name);
-    if (cleared.length > 0) {
-      await chrome.storage.local.remove(cleared);
-    }
-    if (!languagesValid) {
-      status.textContent = 'Pick a language from the list.';
-      return;
-    }
-    showSettings(language, reasonLanguage);
-    status.textContent =
-      keys[provider].trim() === ''
-        ? `Saved. No ${PROVIDER_INFO[provider].company} API key set.`
-        : 'Saved.';
+    await write(provider, language, reasonLanguage);
   } catch {
     status.textContent = 'Could not save the settings.';
   }
+}
+
+async function write(
+  provider: ProviderId,
+  language: string | undefined,
+  reasonLanguage: string | undefined,
+): Promise<void> {
+  const languagesValid = language !== undefined && reasonLanguage !== undefined;
+  const trimmed = PROVIDERS.map(({ id }) => [STORAGE_KEYS_API_KEY[id], keys[id].trim()] as const);
+  await chrome.storage.local.set({
+    [STORAGE_KEY_PROVIDER]: provider,
+    ...Object.fromEntries(trimmed.filter(([, key]) => key !== '')),
+    ...(languagesValid && {
+      [STORAGE_KEY_LANGUAGE]: language,
+      [STORAGE_KEY_REASON_LANGUAGE]: reasonLanguage,
+    }),
+  });
+  const cleared = trimmed.filter(([, key]) => key === '').map(([name]) => name);
+  if (cleared.length > 0) {
+    await chrome.storage.local.remove(cleared);
+  }
+  if (!languagesValid) {
+    status.textContent = 'Pick a language from the list.';
+    return;
+  }
+  showSettings(language, reasonLanguage);
+  status.textContent =
+    keys[provider].trim() === ''
+      ? `Saved. No ${PROVIDER_INFO[provider].company} API key set.`
+      : 'Saved.';
 }
 
 // Saves run one after another so quick consecutive changes cannot interleave their writes.

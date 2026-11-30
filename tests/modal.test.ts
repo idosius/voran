@@ -73,7 +73,7 @@ describe('createModal', () => {
     modal.showResult('a', 'b', []);
     const view = within(shadowRoot());
     expect(view.queryByRole('list')).not.toBeInTheDocument();
-    expect(view.queryByRole('group', { name: /^Correction:/ })).not.toBeInTheDocument();
+    expect(view.queryByRole('group', { name: /^Correction:/u })).not.toBeInTheDocument();
   });
 
   describe('reason tooltip', () => {
@@ -101,7 +101,7 @@ describe('createModal', () => {
       expect(change).toHaveAttribute('tabindex', '0');
       expect(view.queryByRole('list')).not.toBeInTheDocument();
       expect(view.getByRole('group', { name: 'Corrected text' })).toHaveTextContent(
-        /^Die Kinder spieltspielen\.$/,
+        /^Die Kinder spieltspielen\.$/u,
       );
     });
 
@@ -169,7 +169,7 @@ describe('createModal', () => {
     expect(
       within(shadowRoot())
         .getAllByRole('button')
-        .map((b) => b.textContent),
+        .map((button) => button.textContent),
     ).toEqual(['Cancel', 'Apply correction']);
     await user.click(within(shadowRoot()).getByRole('button', { name: 'Cancel' }));
     await expect(modal.closed).resolves.toBe('cancel');
@@ -207,7 +207,7 @@ describe('createModal', () => {
       modal.showResult('a', 'b', SEGMENTS);
       const heading = within(shadowRoot()).getByRole('heading', { name: 'Voran' });
       await user.click(heading);
-      // user-event cannot start an IME composition, so send the event the browser would.
+      // The user-event library cannot start an IME composition, so send the event the browser would.
       heading.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }),
       );
@@ -263,8 +263,8 @@ describe('createModal', () => {
 
   it('draws a visible border around the dialog', () => {
     createModal(document);
-    const css = within(shadowRoot()).getByText(/\.dialog/, { selector: 'style', ignore: false });
-    expect(css).toHaveTextContent(/\.dialog\s*\{[^}]*border: 1px solid/);
+    const css = within(shadowRoot()).getByText(/\.dialog/u, { selector: 'style', ignore: false });
+    expect(css).toHaveTextContent(/\.dialog\s*\{[^}]*border: 1px solid/u);
   });
 
   it('cancels on Escape and removes the listener', async () => {
@@ -276,7 +276,7 @@ describe('createModal', () => {
     expect(hosts()).toHaveLength(0);
 
     // A leftover listener would swallow the page's own Escape handling.
-    const pageHandler = vi.fn();
+    const pageHandler = vi.fn<() => void>();
     document.addEventListener('keydown', pageHandler);
     await user.keyboard('{Escape}');
     document.removeEventListener('keydown', pageHandler);
@@ -297,13 +297,13 @@ describe('createModal', () => {
   it('shows an error with an optional action', async () => {
     const user = userEvent.setup();
     const modal = createModal(document);
-    const run = vi.fn();
+    const run = vi.fn<() => void>();
     modal.showError('No API key set.', { label: 'Open options', run });
     expect(within(shadowRoot()).getByText('No API key set.')).toBeInTheDocument();
     expect(
       within(shadowRoot())
         .getAllByRole('button')
-        .map((b) => b.textContent),
+        .map((button) => button.textContent),
     ).toEqual(['Open options', 'Close']);
     await user.click(within(shadowRoot()).getByRole('button', { name: 'Open options' }));
     expect(run).toHaveBeenCalledOnce();
@@ -346,7 +346,7 @@ describe('showPending', () => {
 
   it('covers the text when given an anchor', () => {
     const dismiss = showPending(document, { top: 300, left: 100, width: 200, height: 20 });
-    // jsdom reports a zero-size pill: centred on the anchor's centre (200, 310).
+    // The test DOM reports a zero-size pill: centred on the anchor's centre (200, 310).
     expect(within(shadowRoot()).getByRole('status')).toHaveStyle({ left: '200px', top: '310px' });
     dismiss();
   });

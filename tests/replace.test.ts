@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { extractText } from '../src/richtext';
-import { anchorRect, applyReplacement, captureTarget, type Target } from '../src/replace';
+import { type Target, anchorRect, applyReplacement, captureTarget } from '../src/replace';
 import { textNodeOf } from './helpers';
 
 function selectRange(node: Node, start: number, end: number): void {
@@ -51,9 +51,9 @@ describe('captureTarget', () => {
   });
 
   it('captures read-only page text', () => {
-    const p = document.createElement('p');
-    p.textContent = 'Hallo Welt';
-    document.body.append(p);
+    const paragraph = document.createElement('p');
+    paragraph.textContent = 'Hallo Welt';
+    document.body.append(paragraph);
     selectRange(textNodeOf(screen.getByText('Hallo Welt')), 0, 5);
     expect(captureTarget(document)).toMatchObject({ kind: 'readonly', original: 'Hallo' });
   });
@@ -73,7 +73,7 @@ describe('applyReplacement', () => {
     const area = document.createElement('textarea');
     area.value = 'Die Kinder spielt im Garten';
     document.body.append(area);
-    const onInput = vi.fn();
+    const onInput = vi.fn<() => void>();
     area.addEventListener('input', onInput);
     const target: Target = {
       kind: 'field',
@@ -91,7 +91,7 @@ describe('applyReplacement', () => {
     const area = document.createElement('textarea');
     area.value = 'ganz anderer Text';
     document.body.append(area);
-    const writeText = vi.fn(() => Promise.resolve());
+    const writeText = vi.fn(async () => Promise.resolve());
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     const target: Target = { kind: 'field', element: area, start: 0, end: 3, original: 'xyz' };
     expect(await applyReplacement(document, target, 'fix')).toBe('copied');
@@ -120,14 +120,14 @@ describe('applyReplacement', () => {
     selectRange(textNodeOf(screen.getByText('Hallo Welt')), 0, 5);
     const target = captureTarget(document)!;
     div.textContent = 'Anderer Text';
-    const writeText = vi.fn(() => Promise.resolve());
+    const writeText = vi.fn(async () => Promise.resolve());
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     expect(await applyReplacement(document, target, 'Hallo!')).toBe('copied');
     vi.unstubAllGlobals();
   });
 
   it('copies read-only text to the clipboard', async () => {
-    const writeText = vi.fn(() => Promise.resolve());
+    const writeText = vi.fn(async () => Promise.resolve());
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     expect(await applyReplacement(document, { kind: 'readonly', original: 'a' }, 'b')).toBe(
       'copied',
@@ -138,7 +138,9 @@ describe('applyReplacement', () => {
 
   it('uses the execCommand copy fallback, and reports failure', async () => {
     vi.stubGlobal('navigator', {
-      clipboard: { writeText: () => Promise.reject(new Error('denied')) },
+      clipboard: {
+        writeText: async () => Promise.reject(new Error('denied')),
+      },
     });
     const exec = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false);
     Object.defineProperty(document, 'execCommand', { value: exec, configurable: true });
@@ -186,7 +188,7 @@ describe('read-only and disabled fields', () => {
     area.value = 'Ich bin';
     area.readOnly = true;
     document.body.append(area);
-    const writeText = vi.fn(() => Promise.resolve());
+    const writeText = vi.fn(async () => Promise.resolve());
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     const target: Target = { kind: 'field', element: area, start: 0, end: 3, original: 'Ich' };
     expect(await applyReplacement(document, target, 'Ich!')).toBe('copied');
@@ -216,14 +218,16 @@ describe('multi-line contenteditable selections', () => {
       rangeText: range.toString(),
     };
     expect(await applyReplacement(document, target, 'Ein Satz. Zwei Sätze.')).toBe('replaced');
-    expect(div).toHaveTextContent(/Zwei Sätze\./);
+    expect(div).toHaveTextContent(/Zwei Sätze\./u);
   });
 });
 
 function editable(html: string): HTMLDivElement {
   const div = document.createElement('div');
   div.contentEditable = 'true';
-  div.append(...new DOMParser().parseFromString(html, 'text/html').body.childNodes);
+  const parser = new DOMParser();
+  const parsed = parser.parseFromString(html, 'text/html');
+  div.append(...parsed.body.childNodes);
   document.body.append(div);
   return div;
 }
@@ -260,7 +264,7 @@ describe('rich text selections', () => {
     const target = captureTarget(document)!;
     expect(target.original).toBe('Ich habe ein Fehler');
     expect(await applyReplacement(document, target, 'Ich habe einen Fehler')).toBe('replaced');
-    expect(div).toHaveTextContent(/einen Fehler/);
+    expect(div).toHaveTextContent(/einen Fehler/u);
     expect(within(div).getByRole('paragraph')).toBeInTheDocument();
   });
 
@@ -269,7 +273,7 @@ describe('rich text selections', () => {
     selectAll(div);
     const target = captureTarget(document)!;
     expect(await applyReplacement(document, target, 'Ein Satz. Zwei Sätze.')).toBe('replaced');
-    expect(div).toHaveTextContent(/Zwei Sätze\./);
+    expect(div).toHaveTextContent(/Zwei Sätze\./u);
   });
 
   it('copies when the page changed after capture', async () => {
@@ -277,7 +281,7 @@ describe('rich text selections', () => {
     selectAll(div);
     const target = captureTarget(document)!;
     textNodeOf(within(div).getByText('habe', { selector: 'b' })).textContent = 'hatte';
-    const writeText = vi.fn(() => Promise.resolve());
+    const writeText = vi.fn(async () => Promise.resolve());
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     expect(await applyReplacement(document, target, 'Ich habe einen Fehler')).toBe('copied');
     vi.unstubAllGlobals();
@@ -322,9 +326,9 @@ describe('anchorRect', () => {
   });
 
   it('uses the live selection for read-only text, or null without one', () => {
-    const p = document.createElement('p');
-    p.textContent = 'Hallo';
-    document.body.append(p);
+    const paragraph = document.createElement('p');
+    paragraph.textContent = 'Hallo';
+    document.body.append(paragraph);
     selectRange(textNodeOf(screen.getByText('Hallo')), 0, 3);
     expect(anchorRect(document, { kind: 'readonly', original: 'Hal' })).not.toBeNull();
     document.getSelection()?.removeAllRanges();

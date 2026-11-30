@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildSystemPrompt, CorrectionError, fixText } from '../src/correction';
+import { CorrectionError, buildSystemPrompt, fixText } from '../src/correction';
 import { MAX_INPUT_CHARS, MODELS } from '../src/constants';
 import { DEFAULT_SETTINGS, type Settings } from '../src/languages';
+import { type SystemBlock, sentRequest } from './helpers';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return Response.json(body, { status });
@@ -17,27 +18,21 @@ function toolUse(input: unknown): unknown {
   };
 }
 
-interface SystemBlock {
-  type: string;
-  text: string;
-  cache_control?: unknown;
-}
-
 function systemText(blocks: readonly SystemBlock[]): string {
   return blocks.map((block) => block.text).join('');
 }
 
-function fix(text: string, key: string, fetchImpl: typeof fetch): ReturnType<typeof fixText> {
+async function fix(text: string, key: string, fetchImpl: typeof fetch): ReturnType<typeof fixText> {
   return fixText(text, key, DEFAULT_SETTINGS, fetchImpl);
 }
 
 function fetchReturning(response: Response | Error): typeof fetch {
   // A fresh copy per call: a retried request must not read an already consumed body.
-  return vi.fn(() =>
-    response instanceof Error
+  return vi.fn(async () => {
+    return response instanceof Error
       ? Promise.reject(response)
-      : Promise.resolve(response instanceof Response ? response.clone() : response),
-  );
+      : Promise.resolve(response instanceof Response ? response.clone() : response);
+  });
 }
 
 describe('fixText', () => {
@@ -47,11 +42,11 @@ describe('fixText', () => {
       { original: 'spielt', fixed: 'spielen', reason: 'verb agreement' },
       { text: '.' },
     ];
-    const fetchMock = vi.fn(() => Promise.resolve(jsonResponse(toolUse({ segments }))));
+    const fetchMock = vi.fn(async () => Promise.resolve(jsonResponse(toolUse({ segments }))));
     const result = await fix('Die Kinder spielt.', 'sk-ant-test', fetchMock);
 
     expect(result).toEqual({ fixed: 'Die Kinder spielen.', segments });
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const { url, init, body } = sentRequest(fetchMock);
     expect(url).toBe('https://api.anthropic.com/v1/messages');
     expect(init.method).toBe('POST');
     expect(init.headers).toMatchObject({
@@ -59,7 +54,6 @@ describe('fixText', () => {
       'anthropic-version': '2023-06-01',
       'anthropic-dangerous-direct-browser-access': 'true',
     });
-    const body = JSON.parse(init.body as string) as Record<string, unknown>;
     expect(body['model']).toBe(MODELS.anthropic);
     expect(body['tool_choice']).toEqual({ type: 'auto' });
     expect(body['output_config']).toEqual({ effort: 'low' });
@@ -139,7 +133,7 @@ describe('fixText', () => {
     const ghost = { original: 'xyz', fixed: 'abc', reason: 'nope' };
     await expect(
       fix('Hallo', 'k', fetchReturning(jsonResponse(toolUse({ segments: [ghost] })))),
-    ).rejects.toThrow(/Unexpected response/);
+    ).rejects.toThrow(/Unexpected response/u);
   });
 
   it('ignores no-op corrections', async () => {
@@ -155,42 +149,40 @@ describe('fixText', () => {
   it('rejects a submit_correction without valid segments', async () => {
     await expect(
       fix('a', 'k', fetchReturning(jsonResponse(toolUse({ segments: [{ nope: 1 }] })))),
-    ).rejects.toThrow(/Unexpected response/);
+    ).rejects.toThrow(/Unexpected response/u);
   });
 
   it('rejects over-long input without calling the API', async () => {
-    const fetchMock = vi.fn();
-    await expect(
-      fix('x'.repeat(MAX_INPUT_CHARS + 1), 'k', fetchMock as unknown as typeof fetch),
-    ).rejects.toThrow(/too long/);
+    const fetchMock = vi.fn<typeof fetch>();
+    await expect(fix('x'.repeat(MAX_INPUT_CHARS + 1), 'k', fetchMock)).rejects.toThrow(/too long/u);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it.each([
-    [401, /API key rejected/],
-    [403, /API key rejected/],
-    [429, /Rate limited/],
-    [500, /unavailable/],
-    [400, /HTTP 400/],
+    [401, /API key rejected/u],
+    [403, /API key rejected/u],
+    [429, /Rate limited/u],
+    [500, /unavailable/u],
+    [400, /HTTP 400/u],
   ])('maps HTTP %i to a readable error', async (status, pattern) => {
     await expect(fix('a', 'k', fetchReturning(jsonResponse({}, status)))).rejects.toThrow(pattern);
   });
 
   it('maps network failures', async () => {
     await expect(fix('a', 'k', fetchReturning(new TypeError('offline')))).rejects.toThrow(
-      /Network error/,
+      /Network error/u,
     );
   });
 
   it('rejects unparsable bodies', async () => {
     await expect(fix('a', 'k', fetchReturning(new Response('not json')))).rejects.toThrow(
-      /Unreadable/,
+      /Unreadable/u,
     );
   });
 
   it('rejects truncated output', async () => {
     const body = { stop_reason: 'max_tokens', content: [] };
-    await expect(fix('a', 'k', fetchReturning(jsonResponse(body)))).rejects.toThrow(/too long/);
+    await expect(fix('a', 'k', fetchReturning(jsonResponse(body)))).rejects.toThrow(/too long/u);
   });
 
   it.each([
@@ -199,14 +191,9 @@ describe('fixText', () => {
     ['no tool block', { content: [{ type: 'text', text: 'hi' }] }],
     ['invalid tool input', toolUse({ fixed: 1 })],
   ])('rejects %s', async (_label, body) => {
-    let error: unknown;
-    try {
-      await fix('a', 'k', fetchReturning(jsonResponse(body)));
-    } catch (error_) {
-      error = error_;
-    }
-    expect(error).toBeInstanceOf(CorrectionError);
-    expect((error as CorrectionError).message).toMatch(/Unexpected response/);
+    const result = fix('a', 'k', fetchReturning(jsonResponse(body)));
+    await expect(result).rejects.toBeInstanceOf(CorrectionError);
+    await expect(result).rejects.toThrow(/Unexpected response/u);
   });
 });
 
@@ -215,27 +202,26 @@ describe('fixText request limits', () => {
 
   it('rejects blank input without calling the API', async () => {
     const fetchMock = vi.fn();
-    await expect(fix('  \n ', 'k', fetchMock)).rejects.toThrow(/Nothing to correct/);
+    await expect(fix('  \n ', 'k', fetchMock)).rejects.toThrow(/Nothing to correct/u);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('rejects input without letters without calling the API', async () => {
     const fetchMock = vi.fn();
-    await expect(fix(' 12,345.67 € — 50% ', 'k', fetchMock)).rejects.toThrow(/Nothing to correct/);
+    await expect(fix(' 12,345.67 € — 50% ', 'k', fetchMock)).rejects.toThrow(/Nothing to correct/u);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('checks a single letter in any script', async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(jsonResponse(okBody)));
+    const fetchMock = vi.fn(async () => Promise.resolve(jsonResponse(okBody)));
     await fix('42 ש', 'k', fetchMock);
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it('marks the tools and system prompt as a cacheable prefix', async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(jsonResponse(okBody)));
+    const fetchMock = vi.fn(async () => Promise.resolve(jsonResponse(okBody)));
     await fix('a', 'k', fetchMock);
-    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    const body = JSON.parse(init.body as string) as { system: SystemBlock[]; messages: unknown };
+    const { body } = sentRequest(fetchMock);
     expect(body.system).toEqual([
       {
         type: 'text',
@@ -244,39 +230,44 @@ describe('fixText request limits', () => {
       },
     ]);
     // The user text stays after the breakpoint, so it never takes part in the cached prefix.
-    expect(body.messages).toEqual([{ role: 'user', content: 'a' }]);
+    expect(body['messages']).toEqual([{ role: 'user', content: 'a' }]);
   });
 
   it('sizes max_tokens to two tokens per input character plus room for thinking', async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(jsonResponse(okBody)));
+    const fetchMock = vi.fn(async () => Promise.resolve(jsonResponse(okBody)));
     await fix('x'.repeat(7000), 'k', fetchMock);
-    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    const body = JSON.parse(init.body as string) as Record<string, unknown>;
+    const { body } = sentRequest(fetchMock);
     expect(body['max_tokens']).toBeGreaterThanOrEqual(14_000 + 6000);
   });
 
   it('passes an abort signal to fetch', async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(jsonResponse(okBody)));
+    const fetchMock = vi.fn(async () => Promise.resolve(jsonResponse(okBody)));
     await fix('a', 'k', fetchMock);
-    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const { init } = sentRequest(fetchMock);
     expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
   it('reports a timeout while waiting for the response', async () => {
     const timeout = new DOMException('timed out', 'TimeoutError');
-    await expect(fix('a', 'k', fetchReturning(timeout))).rejects.toThrow(/timed out/);
+    await expect(fix('a', 'k', fetchReturning(timeout))).rejects.toThrow(/timed out/u);
   });
 
   it('reports a timeout while reading the body', async () => {
-    const response = {
-      ok: true,
-      json: () => Promise.reject(new DOMException('timed out', 'TimeoutError')),
-    } as unknown as Response;
-    await expect(fix('a', 'k', fetchReturning(response))).rejects.toThrow(/timed out/);
+    const response = Object.assign(new Response(), {
+      json: async (): Promise<never> =>
+        Promise.reject(new DOMException('timed out', 'TimeoutError')),
+    });
+    await expect(
+      fix(
+        'a',
+        'k',
+        vi.fn(async () => Promise.resolve(response)),
+      ),
+    ).rejects.toThrow(/timed out/u);
   });
 });
 
-function confirmReply(): unknown {
+function confirmReply(): { stop_reason: string; content: unknown[] } {
   return {
     stop_reason: 'tool_use',
     content: [{ type: 'tool_use', name: 'confirm_correct', input: {} }],
@@ -290,16 +281,11 @@ describe('fixText confirm_correct reply', () => {
   });
 
   it('offers both tools and lets the model choose, keeping thinking on', async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(jsonResponse(confirmReply())));
+    const fetchMock = vi.fn(async () => Promise.resolve(jsonResponse(confirmReply())));
     await fix('a', 'k', fetchMock);
-    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    const body = JSON.parse(init.body as string) as {
-      tools: { name: string }[];
-      tool_choice: unknown;
-      system: SystemBlock[];
-    };
+    const { body } = sentRequest(fetchMock);
     expect(body.tools.map((tool) => tool.name)).toEqual(['submit_correction', 'confirm_correct']);
-    expect(body.tool_choice).toEqual({ type: 'auto' });
+    expect(body['tool_choice']).toEqual({ type: 'auto' });
     expect(systemText(body.system)).toContain('confirm_correct');
   });
 
@@ -314,14 +300,14 @@ describe('fixText confirm_correct reply', () => {
   it('does not retry a reply cut off by max_tokens', async () => {
     const body = { stop_reason: 'max_tokens', content: [{ type: 'thinking', thinking: '' }] };
     const fetchMock = fetchReturning(jsonResponse(body));
-    await expect(fix('a', 'k', fetchMock)).rejects.toThrow(/too long/);
+    await expect(fix('a', 'k', fetchMock)).rejects.toThrow(/too long/u);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('does not retry a refusal', async () => {
     const body = { stop_reason: 'refusal', content: [] };
     const fetchMock = fetchReturning(jsonResponse(body));
-    await expect(fix('a', 'k', fetchMock)).rejects.toThrow(/Unexpected response/);
+    await expect(fix('a', 'k', fetchMock)).rejects.toThrow(/Unexpected response/u);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -329,8 +315,7 @@ describe('fixText confirm_correct reply', () => {
     const plain = { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Looks fine.' }] };
     const fetchMock = fetchReturning(jsonResponse(plain));
     await fix('a', 'k', fetchMock);
-    const [first, second] = vi.mocked(fetchMock).mock.calls as unknown as [string, RequestInit][];
-    expect(second?.[1].signal).toBe(first?.[1].signal);
+    expect(sentRequest(fetchMock, 1).init.signal).toBe(sentRequest(fetchMock).init.signal);
   });
 
   it('retries once when the model answers without calling a tool', async () => {
@@ -342,8 +327,7 @@ describe('fixText confirm_correct reply', () => {
     const result = await fix('Ich bin müde.', 'k', fetchMock);
     expect(result).toEqual({ fixed: 'Ich bin müde.', segments: [] });
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    const [first, second] = fetchMock.mock.calls as unknown as [string, RequestInit][];
-    expect(second?.[1].body).toBe(first?.[1].body);
+    expect(sentRequest(fetchMock, 1).init.body).toBe(sentRequest(fetchMock).init.body);
   });
 
   it('does not retry when the model called a tool', async () => {
@@ -355,10 +339,7 @@ describe('fixText confirm_correct reply', () => {
   it('reads the tool call after thinking blocks', async () => {
     const body = {
       stop_reason: 'tool_use',
-      content: [
-        { type: 'thinking', thinking: '', signature: 's' },
-        ...(confirmReply() as { content: unknown[] }).content,
-      ],
+      content: [{ type: 'thinking', thinking: '', signature: 's' }, ...confirmReply().content],
     };
     const result = await fix('Ich bin müde.', 'k', fetchReturning(jsonResponse(body)));
     expect(result).toEqual({ fixed: 'Ich bin müde.', segments: [] });
@@ -367,18 +348,10 @@ describe('fixText confirm_correct reply', () => {
   it('ignores malformed and unrelated blocks', async () => {
     const body = { content: ['junk', { type: 'tool_use', name: 'other', input: {} }] };
     await expect(fix('a', 'k', fetchReturning(jsonResponse(body)))).rejects.toThrow(
-      /Unexpected response/,
+      /Unexpected response/u,
     );
   });
 });
-
-function sentBody(fetchMock: { mock: { calls: unknown[][] } }): {
-  system: SystemBlock[];
-  tools: { name: string; input_schema: { properties: object; required?: string[] } }[];
-} {
-  const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-  return JSON.parse(init.body as string) as ReturnType<typeof sentBody>;
-}
 
 describe('detected language', () => {
   const AUTO: Settings = { language: 'auto', reasonLanguage: 'English', provider: 'anthropic' };
@@ -394,22 +367,22 @@ describe('detected language', () => {
   }
 
   it('asks for the language first and requires it in auto mode', async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(jsonResponse(confirmReply())));
+    const fetchMock = vi.fn(async () => Promise.resolve(jsonResponse(confirmReply())));
     await fixText('a', 'k', AUTO, fetchMock);
-    const schema = sentBody(fetchMock).tools[0]?.input_schema;
+    const schema = sentRequest(fetchMock).body.tools[0]?.input_schema;
     expect(Object.keys(schema?.properties ?? {})).toEqual(['language', 'segments']);
     expect(schema?.required).toEqual(['language', 'segments']);
   });
 
   it('does not ask for it with a fixed language', async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(jsonResponse(confirmReply())));
+    const fetchMock = vi.fn(async () => Promise.resolve(jsonResponse(confirmReply())));
     await fixText(
       'a',
       'k',
       { language: 'German', reasonLanguage: 'English', provider: 'anthropic' },
       fetchMock,
     );
-    const schema = sentBody(fetchMock).tools[0]?.input_schema;
+    const schema = sentRequest(fetchMock).body.tools[0]?.input_schema;
     expect(Object.keys(schema?.properties ?? {})).toEqual(['segments']);
     expect(schema?.required).toEqual(['segments']);
   });
@@ -467,7 +440,7 @@ describe('buildSystemPrompt', () => {
   });
 
   it('sends the settings in the request', async () => {
-    const fetchMock = vi.fn(() =>
+    const fetchMock = vi.fn(async () =>
       Promise.resolve(jsonResponse(toolUse({ segments: [{ text: 'a' }] }))),
     );
     await fixText(
@@ -476,8 +449,7 @@ describe('buildSystemPrompt', () => {
       { language: 'French', reasonLanguage: 'German', provider: 'anthropic' },
       fetchMock,
     );
-    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    const body = JSON.parse(init.body as string) as { system: SystemBlock[] };
+    const { body } = sentRequest(fetchMock);
     expect(systemText(body.system)).toContain('French text');
     expect(systemText(body.system)).toContain('written in German');
   });

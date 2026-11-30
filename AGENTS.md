@@ -50,7 +50,7 @@ Key points spanning files:
 
 ## Conventions
 
-- ESLint is strict (`typescript-eslint` strictTypeChecked + stylisticTypeChecked, unicorn). Notable: explicit function return types, no non-null assertions, `strict-boolean-expressions`, no `console`, and `innerHTML`/`outerHTML`/`insertAdjacentHTML` are errors. Build DOM with `createElement`/`textContent`.
+- ESLint enables every rule (`all` configs of `@eslint/js`, `typescript-eslint`, unicorn, jest-dom, plus all testing-library rules); exceptions and their reasons are in `eslint.config.js`. Notable: explicit function return types, no non-null assertions, `strict-boolean-expressions`, no `console`, and `innerHTML`/`outerHTML`/`insertAdjacentHTML` are errors. Build DOM with `createElement`/`textContent`.
 - tsconfig is maximally strict (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `erasableSyntaxOnly` — no enums/namespaces/parameter properties, `verbatimModuleSyntax` — use `import type`).
 - Prettier: single quotes, width 100, trailing commas.
 - `background.ts`, `content.ts`, `options.ts` are thin wiring, excluded from coverage and tested manually. Everything else in `src/` is covered by `tests/` (mocked `fetch`, happy-dom) with thresholds of 90% lines/functions/statements and 85% branches, so new logic should live in testable modules.

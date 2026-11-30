@@ -9,10 +9,10 @@ import {
 
 describe('LANGUAGES', () => {
   it('has unique ids and labels', () => {
-    expect(new Set(LANGUAGES.map((language) => language.id)).size).toBe(LANGUAGES.length);
-    expect(new Set(LANGUAGES.map((language) => languageLabel(language))).size).toBe(
-      LANGUAGES.length,
-    );
+    const ids = new Set(LANGUAGES.map((language) => language.id));
+    const labels = new Set(LANGUAGES.map((language) => languageLabel(language)));
+    expect(ids.size).toBe(LANGUAGES.length);
+    expect(labels.size).toBe(LANGUAGES.length);
   });
 });
 

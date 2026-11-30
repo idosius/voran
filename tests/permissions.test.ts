@@ -14,15 +14,15 @@ function fakePermissions(granted: boolean): {
   contains: ReturnType<typeof vi.fn>;
   request: ReturnType<typeof vi.fn>;
 } {
-  const contains = vi.fn(() => Promise.resolve(granted));
-  const request = vi.fn(() => Promise.resolve(granted));
+  const contains = vi.fn(async () => Promise.resolve(granted));
+  const request = vi.fn(async () => Promise.resolve(granted));
   return { api: { contains, request }, contains, request };
 }
 
 function failingPermissions(): PermissionsApi {
   return {
-    contains: () => Promise.reject(new Error('unsupported')),
-    request: () => Promise.reject(new Error('not a user gesture')),
+    contains: async (): Promise<boolean> => Promise.reject(new Error('unsupported')),
+    request: async (): Promise<boolean> => Promise.reject(new Error('not a user gesture')),
   };
 }
 
@@ -50,7 +50,7 @@ describe('requireApiAccess', () => {
   it('throws NoAccessError with a message pointing to the options page', async () => {
     const result = requireApiAccess(fakePermissions(false).api, 'anthropic');
     await expect(result).rejects.toBeInstanceOf(NoAccessError);
-    await expect(result).rejects.toThrow(/options page/);
+    await expect(result).rejects.toThrow(/options page/u);
   });
 });
 

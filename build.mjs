@@ -62,6 +62,8 @@ function options(target) {
   };
 }
 
+const JSON_INDENT = 2;
+
 /**
 @param {Target} target
 */
@@ -72,7 +74,10 @@ async function copyStatic(target) {
   @type {Record<string, unknown>}
   */
   const base = JSON.parse(await readFile('manifest.json', 'utf8'));
-  await writeFile(`${outdir}/manifest.json`, `${JSON.stringify(target.manifest(base), null, 2)}\n`);
+  await writeFile(
+    `${outdir}/manifest.json`,
+    `${JSON.stringify(target.manifest(base), null, JSON_INDENT)}\n`,
+  );
   await cp('src/options.html', `${outdir}/options.html`);
   await cp('icons', `${outdir}/icons`, {
     recursive: true,
@@ -81,15 +86,15 @@ async function copyStatic(target) {
 }
 
 await rm('dist', { recursive: true, force: true });
-for (const target of targets) {
-  await copyStatic(target);
-}
+await Promise.all(targets.map((target) => copyStatic(target)));
 
 if (watch) {
-  for (const target of targets) {
-    const watcher = await context(options(target));
-    await watcher.watch();
-  }
+  await Promise.all(
+    targets.map(async (target) => {
+      const watcher = await context(options(target));
+      await watcher.watch();
+    }),
+  );
 } else {
   await Promise.all(targets.map((target) => build(options(target))));
 }

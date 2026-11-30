@@ -22,7 +22,7 @@ export const PROVIDER_INFO: Readonly<Record<ProviderId, ProviderInfo>> = {
     host: 'api.anthropic.com',
     origin: 'https://api.anthropic.com/*',
     keyUrl: 'https://console.anthropic.com/settings/keys',
-    keyPattern: /^sk-ant-/,
+    keyPattern: /^sk-ant-/u,
   },
   openai: {
     id: 'openai',
@@ -31,8 +31,8 @@ export const PROVIDER_INFO: Readonly<Record<ProviderId, ProviderInfo>> = {
     host: 'api.openai.com',
     origin: 'https://api.openai.com/*',
     keyUrl: 'https://platform.openai.com/api-keys',
-    // sk-proj-, sk-svcacct-, legacy sk-...; everything starting with sk- except Anthropic's.
-    keyPattern: /^sk-(?!ant-)/,
+    // Keys starting sk-proj-, sk-svcacct-, legacy sk-...; everything starting with sk- except Anthropic's.
+    keyPattern: /^sk-(?!ant-)/u,
   },
 };
 

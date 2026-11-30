@@ -14,14 +14,16 @@ function openaiBody(request: CorrectionRequest): unknown {
     max_output_tokens: request.maxTokens,
     // As with Claude, a forced tool call would cut reasoning short; low effort keeps it quick.
     reasoning: { effort: EFFORT },
-    tools: request.tools.map((tool) => ({
-      type: 'function',
-      name: tool.name,
-      description: tool.description,
-      parameters: tool.schema,
-      // Strict mode rejects the optional properties and anyOf of the segment schema.
-      strict: false,
-    })),
+    tools: request.tools.map((tool) => {
+      return {
+        type: 'function',
+        name: tool.name,
+        description: tool.description,
+        parameters: tool.schema,
+        // Strict mode rejects the optional properties and anyOf of the segment schema.
+        strict: false,
+      };
+    }),
     tool_choice: 'auto',
     // Nothing to continue later: do not keep the text on OpenAI's side.
     store: false,
@@ -40,7 +42,7 @@ function parseArguments(value: unknown): unknown {
 }
 
 function isRefusal(item: Record<string, unknown>): boolean {
-  const content = item['content'];
+  const { content } = item;
   return (
     item['type'] === 'message' &&
     Array.isArray(content) &&
@@ -60,7 +62,7 @@ function readOpenai(body: unknown): Reply {
   ) {
     return { kind: 'truncated' };
   }
-  const output = body['output'];
+  const { output } = body;
   if (!Array.isArray(output)) {
     return { kind: 'invalid' };
   }
@@ -93,10 +95,12 @@ OpenAI Responses API.
 export const openaiAdapter: ProviderAdapter = {
   url: 'https://api.openai.com/v1/responses',
   model: MODELS.openai,
-  headers: (apiKey) => ({
-    'content-type': 'application/json',
-    authorization: `Bearer ${apiKey}`,
-  }),
+  headers: (apiKey) => {
+    return {
+      'content-type': 'application/json',
+      authorization: `Bearer ${apiKey}`,
+    };
+  },
   body: openaiBody,
   read: readOpenai,
 };

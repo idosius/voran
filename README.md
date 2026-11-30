@@ -112,14 +112,14 @@ Where to debug:
 
 ### Checks
 
-| Command                | What it runs                                                         |
-| ---------------------- | -------------------------------------------------------------------- |
-| `npm run typecheck`    | `tsc --noEmit` with all strict flags, for `src`/`tests` and configs  |
-| `npm run lint`         | ESLint, `typescript-eslint` strict + stylistic type-checked, unicorn |
-| `npm run format:check` | Prettier (`npm run format` to fix)                                   |
-| `npm test`             | Vitest with happy-dom and coverage thresholds                        |
-| `npm run check`        | All of the above                                                     |
-| `npm run lint:firefox` | `web-ext lint` on `dist/firefox/` (build first)                      |
+| Command                | What it runs                                                        |
+| ---------------------- | ------------------------------------------------------------------- |
+| `npm run typecheck`    | `tsc --noEmit` with all strict flags, for `src`/`tests` and configs |
+| `npm run lint`         | ESLint with all rules on (exceptions in `eslint.config.js`)         |
+| `npm run format:check` | Prettier (`npm run format` to fix)                                  |
+| `npm test`             | Vitest with happy-dom and coverage thresholds                       |
+| `npm run check`        | All of the above                                                    |
+| `npm run lint:firefox` | `web-ext lint` on `dist/firefox/` (build first)                     |
 
 ESLint runs with `--max-warnings 0`. `innerHTML`, `outerHTML` and `insertAdjacentHTML` are errors.
 

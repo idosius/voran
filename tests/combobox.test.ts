@@ -8,7 +8,7 @@ const OPTIONS = ['Auto-detect', 'English', 'German — Deutsch', 'Greek — Ελ
 function mount(id: string): HTMLInputElement {
   document.body.replaceChildren();
   const wrapper = document.createElement('div');
-  wrapper.className = 'combo';
+  wrapper.classList.add('combo');
   const field = document.createElement('input');
   field.id = id;
   wrapper.append(field);

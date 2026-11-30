@@ -1,4 +1,12 @@
-const CLASS_OPEN = 'open';
+const OPEN_CLASS = 'open';
+
+function requireWrapper(input: HTMLInputElement): HTMLElement {
+  const wrapper = input.parentElement;
+  if (wrapper === null) {
+    throw new TypeError('Combobox input needs a wrapper element');
+  }
+  return wrapper;
+}
 
 /**
 Turns a text input into an always-visible dropdown with autocomplete. The arrow button and the
@@ -11,10 +19,7 @@ export function attachCombobox(
   options: readonly string[],
   doc: Document = document,
 ): void {
-  const wrapper = input.parentElement;
-  if (wrapper === null) {
-    throw new TypeError('Combobox input needs a wrapper element');
-  }
+  const wrapper = requireWrapper(input);
 
   const list = doc.createElement('ul');
   list.id = `${input.id}-listbox`;
@@ -46,9 +51,11 @@ export function attachCombobox(
 
   let visible: HTMLLIElement[] = [];
   let active = -1;
-  const isOpen = (): boolean => list.hidden === false;
+  function isOpen(): boolean {
+    return list.hidden === false;
+  }
 
-  const setActive = (index: number): void => {
+  function setActive(index: number): void {
     active = index;
     for (const [position, item] of visible.entries()) {
       const isActive = position === index;
@@ -60,16 +67,16 @@ export function attachCombobox(
     }
     const current = index < 0 ? undefined : visible.at(index);
     input.setAttribute('aria-activedescendant', current?.id ?? '');
-  };
+  }
 
-  const close = (): void => {
+  function close(): void {
     list.hidden = true;
-    wrapper.classList.remove(CLASS_OPEN);
+    wrapper.classList.remove(OPEN_CLASS);
     input.setAttribute('aria-expanded', 'false');
     setActive(-1);
-  };
+  }
 
-  const open = (filter: string): void => {
+  function open(filter: string): void {
     const wanted = filter.trim().toLowerCase();
     visible = items.filter((item) => {
       const show = wanted === '' || item.textContent.toLowerCase().includes(wanted);
@@ -81,28 +88,28 @@ export function attachCombobox(
       return;
     }
     list.hidden = false;
-    wrapper.classList.add(CLASS_OPEN);
+    wrapper.classList.add(OPEN_CLASS);
     input.setAttribute('aria-expanded', 'true');
     // Start on the current value so the user sees where they are in the list.
     const current = visible.findIndex((item) => item.textContent === input.value);
     // While filtering, the first match is ready for Enter.
     setActive(current === -1 && wanted !== '' ? 0 : current);
-  };
+  }
 
-  const choose = (item: HTMLLIElement): void => {
+  function choose(item: HTMLLIElement): void {
     input.value = item.textContent;
     close();
     input.dispatchEvent(new Event('change', { bubbles: true }));
-  };
+  }
 
-  const move = (step: number): void => {
+  function move(step: number): void {
     if (!isOpen()) {
       open('');
       return;
     }
     const count = visible.length;
     setActive(active === -1 ? (step > 0 ? 0 : count - 1) : (active + step + count) % count);
-  };
+  }
 
   // Focus moves on mousedown. Preventing only pointerdown keeps focus in Chrome but not in Firefox,
   // where the input would blur and close the list before the click lands.
@@ -124,7 +131,7 @@ export function attachCombobox(
     event.preventDefault();
   });
   list.addEventListener('click', (event) => {
-    const target = event.target;
+    const { target } = event;
     if (target instanceof HTMLLIElement && items.includes(target)) {
       choose(target);
     }

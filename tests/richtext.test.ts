@@ -6,7 +6,9 @@ import { textNodeOf } from './helpers';
 function setup(html: string): HTMLDivElement {
   const div = document.createElement('div');
   div.contentEditable = 'true';
-  div.append(...new DOMParser().parseFromString(html, 'text/html').body.childNodes);
+  const parser = new DOMParser();
+  const parsed = parser.parseFromString(html, 'text/html');
+  div.append(...parsed.body.childNodes);
   document.body.append(div);
   return div;
 }

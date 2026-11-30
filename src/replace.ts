@@ -1,4 +1,4 @@
-import { applyEdits, extractText, planEdits, type TextMap } from './richtext';
+import { type TextMap, applyEdits, extractText, planEdits } from './richtext';
 
 export type Target =
   | {
@@ -77,8 +77,7 @@ export function captureTarget(doc: Document): Target | null {
 }
 
 /**
-document.execCommand is deprecated but is the only way to edit text while keeping the page's
-undo stack and firing the events frameworks listen to. Returns false when unavailable.
+The document.execCommand method is deprecated but is the only way to edit text while keeping the page's undo stack and firing the events frameworks listen to. Returns false when unavailable.
 */
 function tryExecCommand(doc: Document, command: string, value?: string): boolean {
   try {
@@ -116,7 +115,7 @@ function replaceInField(
   const expected = before.slice(0, start) + fixed + before.slice(end);
   element.focus();
   element.setSelectionRange(start, end);
-  // execCommand keeps the native undo stack; setRangeText is the fallback.
+  // Using execCommand keeps the native undo stack; setRangeText is the fallback.
   const inserted = tryExecCommand(element.ownerDocument, 'insertText', fixed);
   if (!inserted || element.value !== expected) {
     element.value = before;
@@ -185,18 +184,14 @@ export async function applyReplacement(
 Where to hover feedback for a target: the field box, or the selected text's bounding box.
 */
 export function anchorRect(doc: Document, target: Target): DOMRect | null {
-  switch (target.kind) {
-    case 'field': {
-      return target.element.getBoundingClientRect();
-    }
-    case 'editable': {
-      return target.range.getBoundingClientRect();
-    }
-    case 'readonly': {
-      const selection = doc.getSelection();
-      return selection !== null && selection.rangeCount > 0
-        ? selection.getRangeAt(0).getBoundingClientRect()
-        : null;
-    }
+  if (target.kind === 'field') {
+    return target.element.getBoundingClientRect();
   }
+  if (target.kind === 'editable') {
+    return target.range.getBoundingClientRect();
+  }
+  const selection = doc.getSelection();
+  return selection !== null && selection.rangeCount > 0
+    ? selection.getRangeAt(0).getBoundingClientRect()
+    : null;
 }

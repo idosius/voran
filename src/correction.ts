@@ -3,13 +3,13 @@ import { MAX_INPUT_CHARS, REQUEST_TIMEOUT_MS } from './constants';
 import { AUTO_LANGUAGE, DEFAULT_SETTINGS, SAME_LANGUAGE, type Settings } from './languages';
 import {
   type FixResult,
+  type Segment,
   isChangedSegment,
   isRecord,
   isSegmentList,
-  type Segment,
 } from './messages';
 import { openaiAdapter } from './openai';
-import { keyOwner, PROVIDER_INFO, type ProviderId } from './providers';
+import { PROVIDER_INFO, type ProviderId, keyOwner } from './providers';
 
 export const TOOL_NAME = 'submit_correction';
 export const CONFIRM_TOOL_NAME = 'confirm_correct';
@@ -58,9 +58,9 @@ The provider-specific part of a correction: the wire format of request and reply
 export interface ProviderAdapter {
   readonly url: string;
   readonly model: string;
-  headers(apiKey: string): Record<string, string>;
-  body(request: CorrectionRequest): unknown;
-  read(body: unknown): Reply;
+  headers: (apiKey: string) => Record<string, string>;
+  body: (request: CorrectionRequest) => unknown;
+  read: (body: unknown) => Reply;
 }
 
 const ADAPTERS: Readonly<Record<ProviderId, ProviderAdapter>> = {
@@ -143,21 +143,29 @@ export function buildTools(detect: boolean): readonly Tool[] {
   ];
 }
 
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
+const HTTP_TOO_MANY_REQUESTS = 429;
+const HTTP_SERVER_ERROR = 500;
+// Non-Latin scripts can need more than one token per character.
+const TOKENS_PER_CHAR = 2;
+const OUTPUT_OVERHEAD_TOKENS = 2000;
+
 export class CorrectionError extends Error {
-  override readonly name = 'CorrectionError';
+  public override readonly name = 'CorrectionError';
 }
 
 function messageForStatus(status: number, product: string): string {
   switch (status) {
-    case 401:
-    case 403: {
+    case HTTP_UNAUTHORIZED:
+    case HTTP_FORBIDDEN: {
       return 'API key rejected. Check it in the extension options.';
     }
-    case 429: {
+    case HTTP_TOO_MANY_REQUESTS: {
       return 'Rate limited. Try again in a moment.';
     }
     default: {
-      return status >= 500
+      return status >= HTTP_SERVER_ERROR
         ? `${product} is temporarily unavailable. Try again.`
         : `Request failed (HTTP ${String(status)}).`;
     }
@@ -176,8 +184,7 @@ function detectedLanguage(value: unknown): string | undefined {
 }
 
 /**
-The first call of one of our tools decides: confirm_correct means the text was already fine;
-submit_correction carries the fix. Calls of other tools are ignored.
+The first call of one of our tools decides: confirm_correct means the text was already fine; submit_correction carries the fix. Calls of other tools are ignored.
 */
 function parseToolCalls(
   calls: readonly ToolCall[],
@@ -306,7 +313,7 @@ export async function fixText(
   }
 
   const adapter = ADAPTERS[settings.provider];
-  const product = PROVIDER_INFO[settings.provider].product;
+  const { product } = PROVIDER_INFO[settings.provider];
   // Only auto-detect needs the model to name the language; a fixed language is already known.
   const detect = settings.language === AUTO_LANGUAGE;
   const requestBody = JSON.stringify(
@@ -317,7 +324,7 @@ export async function fixText(
       // Output is at most about as long as the input, plus room for the per-segment JSON, the
       // reasons, the tool-call wrapper and the model's thinking. Non-Latin scripts can need more
       // than one token per character, so the input length is doubled.
-      maxTokens: text.length * 2 + THINKING_TOKENS + 2000,
+      maxTokens: text.length * TOKENS_PER_CHAR + THINKING_TOKENS + OUTPUT_OVERHEAD_TOKENS,
       tools: buildTools(detect),
     }),
   );
@@ -350,16 +357,19 @@ export async function fixText(
 OpenAI answers an account without credit with HTTP 429 too, but retrying never helps there.
 */
 async function isOutOfQuota(response: Response): Promise<boolean> {
-  if (response.status !== 429) {
+  if (response.status !== HTTP_TOO_MANY_REQUESTS) {
     return false;
   }
   try {
-    const body = (await response.json()) as unknown;
-    const error = isRecord(body) ? body['error'] : undefined;
-    return isRecord(error) && error['code'] === 'insufficient_quota';
+    return hasQuotaCode(await response.json());
   } catch {
     return false;
   }
+}
+
+function hasQuotaCode(body: unknown): boolean {
+  const error = isRecord(body) ? body['error'] : undefined;
+  return isRecord(error) && error['code'] === 'insufficient_quota';
 }
 
 interface WireRequest {

@@ -1,5 +1,5 @@
 import { isRecord } from './messages';
-import { DEFAULT_PROVIDER, isProviderId, type ProviderId } from './providers';
+import { DEFAULT_PROVIDER, type ProviderId, isProviderId } from './providers';
 
 export interface Language {
   // English name; used verbatim in the prompt and as the stored value.
@@ -93,19 +93,19 @@ export function languageLabel(language: Language): string {
 }
 
 /**
-Maps what the user typed or picked back to a language. Accepts the full label, the English name or
-the native name, ignoring case and surrounding whitespace.
+Maps what the user typed or picked back to a language. Accepts the full label, the English name or the native name, ignoring case and surrounding whitespace.
 */
 export function languageFromLabel(text: string): Language | undefined {
   const wanted = text.trim().toLowerCase();
   return wanted === ''
     ? undefined
-    : LANGUAGES.find(
-        (language) =>
+    : LANGUAGES.find((language) => {
+        return (
           languageLabel(language).toLowerCase() === wanted ||
           language.id.toLowerCase() === wanted ||
-          language.native.toLowerCase() === wanted,
-      );
+          language.native.toLowerCase() === wanted
+        );
+      });
 }
 
 function pick(value: unknown, special: string, fallback: string): string {
@@ -115,8 +115,7 @@ function pick(value: unknown, special: string, fallback: string): string {
 }
 
 /**
-Validates stored values. Anything that is not a known language falls back to the default, so
-arbitrary stored text never reaches the prompt.
+Validates stored values. Anything that is not a known language falls back to the default, so arbitrary stored text never reaches the prompt.
 */
 export function normalizeSettings(raw: unknown): Settings {
   const record = isRecord(raw) ? raw : {};

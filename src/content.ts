@@ -1,15 +1,15 @@
 import { MAX_INPUT_CHARS } from './constants';
 import { type BackgroundRequest, type FixResponse, isStartMessage } from './messages';
 import {
-  createModal,
   type Anchor,
   type ErrorAction,
   type Point,
+  createModal,
   showApproval,
   showPending,
   showToast,
 } from './modal';
-import { anchorRect, applyReplacement, captureTarget, type Target } from './replace';
+import { type Target, anchorRect, applyReplacement, captureTarget } from './replace';
 
 const LOADED_FLAG = '__voranLoaded';
 
@@ -119,7 +119,7 @@ function init(): void {
       return;
     }
     const captured = state.target ?? captureTarget(document);
-    const point = state.point;
+    const { point } = state;
     state.target = null;
     state.point = null;
     void run(message.selectionText, captured, point);

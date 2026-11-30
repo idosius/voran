@@ -16,11 +16,13 @@ function anthropicBody(request: CorrectionRequest): unknown {
     // repeat requests (and the retry) read it at a tenth of the price. Below the model's minimum
     // cacheable length the marker is silently ignored.
     system: [{ type: 'text', text: request.system, cache_control: { type: 'ephemeral' } }],
-    tools: request.tools.map((tool) => ({
-      name: tool.name,
-      description: tool.description,
-      input_schema: tool.schema,
-    })),
+    tools: request.tools.map((tool) => {
+      return {
+        name: tool.name,
+        description: tool.description,
+        input_schema: tool.schema,
+      };
+    }),
     tool_choice: { type: 'auto' },
     messages: [{ role: 'user', content: request.text }],
   };
@@ -33,7 +35,7 @@ function readAnthropic(body: unknown): Reply {
   if (body['stop_reason'] === 'max_tokens') {
     return { kind: 'truncated' };
   }
-  const content = body['content'];
+  const { content } = body;
   if (!Array.isArray(content)) {
     return { kind: 'invalid' };
   }
@@ -56,12 +58,14 @@ Anthropic Messages API.
 export const anthropicAdapter: ProviderAdapter = {
   url: 'https://api.anthropic.com/v1/messages',
   model: MODELS.anthropic,
-  headers: (apiKey) => ({
-    'content-type': 'application/json',
-    'x-api-key': apiKey,
-    'anthropic-version': '2023-06-01',
-    'anthropic-dangerous-direct-browser-access': 'true',
-  }),
+  headers: (apiKey) => {
+    return {
+      'content-type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true',
+    };
+  },
   body: anthropicBody,
   read: readAnthropic,
 };

@@ -3,8 +3,8 @@ import { type DiffSegment, inlineDiff } from '../src/diff';
 
 function rebuild(segments: readonly DiffSegment[], skip: 'add' | 'remove'): string {
   return segments
-    .filter((s) => s.kind !== skip)
-    .map((s) => s.text)
+    .filter((segment) => segment.kind !== skip)
+    .map((segment) => segment.text)
     .join('');
 }
 
@@ -32,7 +32,7 @@ describe('inlineDiff', () => {
   });
 
   it('shows whitespace-only changes', () => {
-    expect(inlineDiff('a  b', 'a b').some((s) => s.kind !== 'equal')).toBe(true);
+    expect(inlineDiff('a  b', 'a b').some((segment) => segment.kind !== 'equal')).toBe(true);
   });
 
   it.each([
@@ -40,7 +40,7 @@ describe('inlineDiff', () => {
     ['Die Straße ist lang.', 'Die Strasse ist lang.', 'Straße', 'Strasse'],
     ['Es ist schön.', 'Es ist schon.', 'schön', 'schon'],
   ])('replaces whole German words, not fragments: %j', (original, fixed, removed, added) => {
-    const segments = inlineDiff(original, fixed).filter((s) => s.kind !== 'equal');
+    const segments = inlineDiff(original, fixed).filter((segment) => segment.kind !== 'equal');
     expect(segments).toEqual([
       { kind: 'remove', text: removed },
       { kind: 'add', text: added },

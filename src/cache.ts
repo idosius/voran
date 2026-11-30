@@ -6,11 +6,14 @@ import { type FixResult, isRecord, isSegmentList } from './messages';
 The subset of `chrome.storage.StorageArea` the cache needs, so tests can pass an in-memory store.
 */
 export interface CacheStore {
-  get(key: string): Promise<Record<string, unknown>>;
-  set(items: Record<string, unknown>): Promise<void>;
+  get: (key: string) => Promise<Record<string, unknown>>;
+  set: (items: Record<string, unknown>) => Promise<void>;
 }
 
 export const CACHE_STORAGE_KEY = 'fixCache';
+const encoder = new TextEncoder();
+const HEX_RADIX = 16;
+const HEX_BYTE_CHARS = 2;
 const DEFAULT_LIMIT = 50;
 
 interface Entry {
@@ -39,8 +42,11 @@ async function cacheKey(text: string, settings: Settings): Promise<string> {
     settings.reasonLanguage,
     text,
   ]);
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(source));
+  const bytes = new Uint8Array(digest);
+  return Array.from(bytes, (byte) => byte.toString(HEX_RADIX).padStart(HEX_BYTE_CHARS, '0')).join(
+    '',
+  );
 }
 
 export interface FixCache {
@@ -48,7 +54,7 @@ export interface FixCache {
   The cached result for `text` under `settings`, else the result of `compute`, which is then cached.
   Concurrent calls for the same text share one `compute`. Failures are not cached.
   */
-  run(text: string, settings: Settings, compute: () => Promise<FixResult>): Promise<FixResult>;
+  run: (text: string, settings: Settings, compute: () => Promise<FixResult>) => Promise<FixResult>;
 }
 
 /**
