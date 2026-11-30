@@ -287,6 +287,32 @@ describe('rich text selections', () => {
     vi.unstubAllGlobals();
   });
 
+  it('copies when the page rewrites the text while the edits are applied', async () => {
+    const div = editable('<p>Ich <b>habe</b> ein Fehler</p>');
+    selectAll(div);
+    const target = captureTarget(document)!;
+    // A page script reacting to the first edit (the last hunk) rewrites the word of the next one.
+    const exec = vi.fn(() => {
+      textNodeOf(within(div).getByText('habe', { selector: 'b' })).textContent = 'hat';
+      return true;
+    });
+    Object.defineProperty(document, 'execCommand', { value: exec, configurable: true });
+    const writeText = vi.fn(async () => Promise.resolve());
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    expect(await applyReplacement(document, target, 'Ich hatte ein Fehler!')).toBe('copied');
+    expect(writeText).toHaveBeenCalledWith('Ich hatte ein Fehler!');
+  });
+
+  it('edits inside nested editable elements from the outermost editable host', async () => {
+    const div = editable('<p contenteditable="true">Ich habe ein Fehler</p>');
+    selectRange(textNodeOf(within(div).getByText('Ich habe ein Fehler')), 0, 19);
+    const target = captureTarget(document)!;
+    expect(target.kind).toBe('editable');
+    expect(await applyReplacement(document, target, 'Ich habe einen Fehler')).toBe('replaced');
+    expect(div).toHaveTextContent('Ich habe einen Fehler');
+    expect(div).toHaveFocus();
+  });
+
   it('uses execCommand per hunk, deleting with the delete command', async () => {
     const div = editable('<p>Das ist ist <i>gut</i></p>');
     selectAll(div);

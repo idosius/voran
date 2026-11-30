@@ -51,6 +51,26 @@ describe('extractText', () => {
     expect(extractText(rangeAll(div)).text).toBe('a  b');
   });
 
+  it('collapses whitespace in text outside any element', () => {
+    const text = document.createTextNode('a  b');
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    expect(extractText(range).text).toBe('a b');
+  });
+
+  it('drops a trailing space before a line break', () => {
+    const div = setup('<p>Hallo <b></b></p><p>Welt</p>');
+    expect(extractText(rangeAll(div)).text).toBe('Hallo\nWelt');
+  });
+
+  it('skips nodes the range does not reach', () => {
+    const div = setup('<p><b>Vorher</b> <span>Hallo</span> <i>Welt</i></p>');
+    const range = document.createRange();
+    range.setStart(textNodeOf(within(div).getByText('Hallo')), 0);
+    range.setEnd(textNodeOf(within(div).getByText('Welt')), 4);
+    expect(extractText(range).text).toBe('Hallo Welt');
+  });
+
   it('clips to the range inside a single text node', () => {
     const div = setup('Hallo Welt');
     const range = document.createRange();

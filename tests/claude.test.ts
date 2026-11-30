@@ -136,6 +136,28 @@ describe('fixText', () => {
     ).rejects.toThrow(/Unexpected response/u);
   });
 
+  it('drops an insertion whose preceding text is nowhere in the input', async () => {
+    const insert = { original: '', fixed: '!', reason: 'exclamation' };
+    await expect(
+      fix(
+        'Hello World',
+        'k',
+        fetchReturning(jsonResponse(toolUse({ segments: [{ text: 'Hallo Welt' }, insert] }))),
+      ),
+    ).rejects.toThrow(/Unexpected response/u);
+  });
+
+  it('places corrections at the very start and the very end', async () => {
+    const first = { original: 'ich', fixed: 'Ich', reason: 'capital' };
+    const last = { original: 'müd', fixed: 'müde', reason: 'spelling' };
+    const result = await fix(
+      'ich bin müd',
+      'k',
+      fetchReturning(jsonResponse(toolUse({ segments: [first, { text: ' bin ' }, last] }))),
+    );
+    expect(result).toEqual({ fixed: 'Ich bin müde', segments: [first, { text: ' bin ' }, last] });
+  });
+
   it('ignores no-op corrections', async () => {
     const noop = { original: 'a', fixed: 'a', reason: 'same' };
     const result = await fix(

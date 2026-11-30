@@ -135,6 +135,31 @@ describe('createModal', () => {
       expect(tooltip).not.toBeVisible();
     });
 
+    it('sits above the correction, or below it when there is no room above', async () => {
+      const user = userEvent.setup();
+      const { change, tooltip } = open();
+      const box = vi.spyOn(change, 'getBoundingClientRect');
+      box.mockReturnValue(new DOMRect(100, 300, 50, 20));
+      await user.hover(change);
+      // The test DOM reports a zero-size tooltip: 6px above the correction's top.
+      expect(tooltip).toHaveStyle({ top: '294px' });
+
+      await user.unhover(within(shadowRoot()).getByRole('group', { name: 'Corrected text' }));
+      box.mockReturnValue(new DOMRect(100, 2, 50, 20));
+      await user.hover(change);
+      expect(tooltip).toHaveStyle({ top: '28px' });
+    });
+
+    it('stays in place while the pointer moves within one correction', async () => {
+      const user = userEvent.setup();
+      const { change, tooltip } = open();
+      await user.hover(within(shadowRoot()).getByRole('deletion'));
+      const box = vi.spyOn(change, 'getBoundingClientRect');
+      await user.hover(within(shadowRoot()).getByRole('insertion'));
+      expect(box).not.toHaveBeenCalled();
+      expect(tooltip).toBeVisible();
+    });
+
     it('shows on keyboard focus and hides on blur', () => {
       const { change, tooltip } = open();
       change.focus();
@@ -142,6 +167,23 @@ describe('createModal', () => {
       change.blur();
       expect(tooltip).not.toBeVisible();
     });
+  });
+
+  it('shows a pure insertion and a pure deletion with only their own part', () => {
+    createModal(document).showResult('Ich weiß dass das das geht', 'Ich weiß, dass das geht', [
+      { text: 'Ich weiß' },
+      { original: '', fixed: ',', reason: 'comma' },
+      { text: ' dass ' },
+      { original: 'das ', fixed: '', reason: 'repeated word' },
+      { text: 'das geht' },
+    ]);
+    const view = within(shadowRoot());
+    const insertion = view.getByRole('group', { name: 'Correction: → ,' });
+    expect(within(insertion).getByRole('insertion')).toHaveTextContent(',');
+    expect(within(insertion).queryByRole('deletion')).not.toBeInTheDocument();
+    const deletion = view.getByRole('group', { name: 'Correction: das →' });
+    expect(within(deletion).getByRole('deletion')).toHaveTextContent('das');
+    expect(within(deletion).queryByRole('insertion')).not.toBeInTheDocument();
   });
 
   it('says so when nothing changed', () => {

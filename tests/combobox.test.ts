@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/dom';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { attachCombobox } from '../src/combobox';
 
 const OPTIONS = ['Auto-detect', 'English', 'German — Deutsch', 'Greek — Ελληνικά'];
@@ -131,6 +131,24 @@ describe('attachCombobox', () => {
     await user.keyboard('{ArrowDown}');
     await user.tab();
     expect(screen.getByRole('listbox', { hidden: true })).not.toBeVisible();
+  });
+
+  it('lets Escape through when the list is closed', async () => {
+    const user = userEvent.setup();
+    const pressed = vi.fn<(event: KeyboardEvent) => void>();
+    document.addEventListener('keydown', pressed);
+    await user.type(screen.getByRole('combobox'), '{Escape}');
+    document.removeEventListener('keydown', pressed);
+    expect(pressed).toHaveBeenCalledOnce();
+    expect(pressed.mock.calls[0]?.[0].defaultPrevented).toBe(false);
+  });
+
+  it('ignores a click on the list outside any option', async () => {
+    const user = userEvent.setup();
+    await user.click(arrow());
+    await user.click(screen.getByRole('listbox'));
+    expect(screen.getByRole('combobox')).toHaveValue('');
+    expect(screen.getByRole('listbox')).toBeVisible();
   });
 
   it('renders option text as text, not HTML', () => {

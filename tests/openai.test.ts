@@ -183,6 +183,7 @@ describe('fixText with OpenAI', () => {
   it.each([
     ['another 429 code', jsonResponse({ error: { code: 'rate_limit_exceeded' } }, 429)],
     ['a 429 without JSON', new Response('slow down', { status: 429 })],
+    ['a 429 with a non-object body', jsonResponse(['slow down'], 429)],
   ])('keeps the rate-limit message for %s', async (_label, response) => {
     await expect(fix('a', fetchReturning(response))).rejects.toThrow(/Rate limited/u);
   });
