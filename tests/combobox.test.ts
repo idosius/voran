@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/dom';
+import { screen } from '@testing-library/dom';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { attachCombobox } from '../src/combobox';
@@ -33,10 +33,21 @@ beforeEach(() => {
 
 describe('attachCombobox', () => {
   it('cancels mousedown on the arrow and the options so the input keeps focus (Firefox)', async () => {
-    await userEvent.click(arrow());
-    // fireEvent returns false when the default action (moving focus) was prevented.
-    expect(fireEvent.mouseDown(arrow())).toBe(false);
-    expect(fireEvent.mouseDown(screen.getByRole('option', { name: 'English' }))).toBe(false);
+    const user = userEvent.setup();
+    const input = screen.getByRole('combobox');
+    await user.click(arrow());
+    // Hold the button down: a later click handler could restore focus and hide a regression.
+    await user.pointer({ keys: '[MouseLeft>]', target: arrow() });
+    expect(input).toHaveFocus();
+    await user.pointer('[/MouseLeft]');
+    // That click closed the list, so open it again to reach an option.
+    await user.click(arrow());
+    await user.pointer({
+      keys: '[MouseLeft>]',
+      target: screen.getByRole('option', { name: 'English' }),
+    });
+    expect(input).toHaveFocus();
+    expect(screen.getByRole('listbox')).toBeVisible();
   });
 
   it('always renders the arrow button and starts closed', () => {

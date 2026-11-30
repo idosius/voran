@@ -56,6 +56,8 @@ export default tseslint.config(
     rules: {
       'unicorn/max-nested-calls': 'off',
       '@typescript-eslint/no-non-null-assertion': 'off',
+      'testing-library/prefer-user-event': 'error',
+      'testing-library/prefer-user-event-setup': 'error',
     },
   },
   {
