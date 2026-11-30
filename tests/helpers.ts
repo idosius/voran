@@ -1,4 +1,5 @@
-import { vi } from 'vitest';
+import { type Mock, vi } from 'vitest';
+import type { PermissionsApi } from '../src/permissions';
 
 /**
 Every mounted `<voran-root>` host. The host sits outside any role tree, so it is found by tag with a
@@ -83,4 +84,53 @@ export function sentRequest(
     throw new TypeError('request body is not an object');
   }
   return { url, init, body };
+}
+
+/**
+An in-memory stand-in for `chrome.storage.StorageArea`. `data` exposes what was written.
+*/
+export interface MemoryStorage {
+  data: Record<string, unknown>;
+  get: (keys: string | string[]) => Promise<Record<string, unknown>>;
+  set: (items: Record<string, unknown>) => Promise<void>;
+  remove: (keys: string | string[]) => Promise<void>;
+}
+
+export function memoryStorage(initial: Record<string, unknown> = {}): MemoryStorage {
+  const data: Record<string, unknown> = { ...initial };
+  return {
+    data,
+    get: async (keys): Promise<Record<string, unknown>> => {
+      const wanted = typeof keys === 'string' ? [keys] : keys;
+      return Promise.resolve(
+        Object.fromEntries(
+          wanted.filter((key) => Object.hasOwn(data, key)).map((key) => [key, data[key]]),
+        ),
+      );
+    },
+    set: async (items): Promise<void> => {
+      Object.assign(data, items);
+      return Promise.resolve();
+    },
+    remove: async (keys): Promise<void> => {
+      const removed = typeof keys === 'string' ? [keys] : keys;
+      for (const key of removed) {
+        Reflect.deleteProperty(data, key);
+      }
+      return Promise.resolve();
+    },
+  };
+}
+
+/**
+A `PermissionsApi` that grants or refuses every check and request, with the mocks to inspect.
+*/
+export function fakePermissions(granted: boolean): {
+  api: PermissionsApi;
+  contains: Mock<PermissionsApi['contains']>;
+  request: Mock<PermissionsApi['request']>;
+} {
+  const contains = vi.fn<PermissionsApi['contains']>(async () => Promise.resolve(granted));
+  const request = vi.fn<PermissionsApi['request']>(async () => Promise.resolve(granted));
+  return { api: { contains, request }, contains, request };
 }

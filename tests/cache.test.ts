@@ -1,19 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CACHE_STORAGE_KEY, type CacheStore, createFixCache } from '../src/cache';
+import { CACHE_STORAGE_KEY, createFixCache } from '../src/cache';
 import { DEFAULT_SETTINGS, type Settings } from '../src/languages';
 import type { FixResult } from '../src/messages';
-
-function memoryStore(): CacheStore & { data: Record<string, unknown> } {
-  const data: Record<string, unknown> = {};
-  return {
-    data,
-    get: async (key) => Promise.resolve(Object.hasOwn(data, key) ? { [key]: data[key] } : {}),
-    set: async (items): Promise<void> => {
-      Object.assign(data, items);
-      return Promise.resolve();
-    },
-  };
-}
+import { memoryStorage } from './helpers';
 
 const corrected: FixResult = {
   fixed: 'Die Kinder spielen.',
@@ -27,7 +16,7 @@ const corrected: FixResult = {
 
 describe('createFixCache', () => {
   it('computes once and serves the same text from the cache', async () => {
-    const cache = createFixCache(memoryStore());
+    const cache = createFixCache(memoryStorage());
     const compute = vi.fn(async () => Promise.resolve(corrected));
     expect(await cache.run('Die Kinder spielt.', DEFAULT_SETTINGS, compute)).toEqual(corrected);
     expect(await cache.run('Die Kinder spielt.', DEFAULT_SETTINGS, compute)).toEqual(corrected);
@@ -35,7 +24,7 @@ describe('createFixCache', () => {
   });
 
   it('treats the applied correction as already correct', async () => {
-    const cache = createFixCache(memoryStore());
+    const cache = createFixCache(memoryStorage());
     await cache.run('Die Kinder spielt.', DEFAULT_SETTINGS, async () => Promise.resolve(corrected));
     const compute = vi.fn(async () => Promise.resolve(corrected));
     expect(await cache.run('Die Kinder spielen.', DEFAULT_SETTINGS, compute)).toEqual({
@@ -47,7 +36,7 @@ describe('createFixCache', () => {
   });
 
   it('stores an already correct text once, without a language when none was reported', async () => {
-    const store = memoryStore();
+    const store = memoryStorage();
     const cache = createFixCache(store);
     const correct: FixResult = { fixed: 'Gut.', segments: [] };
     await cache.run('Gut.', DEFAULT_SETTINGS, async () => Promise.resolve(correct));
@@ -60,7 +49,7 @@ describe('createFixCache', () => {
   });
 
   it('keys results by settings', async () => {
-    const cache = createFixCache(memoryStore());
+    const cache = createFixCache(memoryStorage());
     const other: Settings = { language: 'German', reasonLanguage: 'German', provider: 'anthropic' };
     const compute = vi.fn(async () => Promise.resolve(corrected));
     await cache.run('Die Kinder spielt.', DEFAULT_SETTINGS, compute);
@@ -69,7 +58,7 @@ describe('createFixCache', () => {
   });
 
   it('keys results by provider', async () => {
-    const cache = createFixCache(memoryStore());
+    const cache = createFixCache(memoryStorage());
     const compute = vi.fn(async () => Promise.resolve(corrected));
     await cache.run('Die Kinder spielt.', DEFAULT_SETTINGS, compute);
     await cache.run('Die Kinder spielt.', { ...DEFAULT_SETTINGS, provider: 'openai' }, compute);
@@ -77,7 +66,7 @@ describe('createFixCache', () => {
   });
 
   it('shares one computation between concurrent requests', async () => {
-    const cache = createFixCache(memoryStore());
+    const cache = createFixCache(memoryStorage());
     const compute = vi.fn(async () => Promise.resolve(corrected));
     const results = await Promise.all([
       cache.run('Die Kinder spielt.', DEFAULT_SETTINGS, compute),
@@ -88,7 +77,7 @@ describe('createFixCache', () => {
   });
 
   it('does not cache failures', async () => {
-    const cache = createFixCache(memoryStore());
+    const cache = createFixCache(memoryStorage());
     await expect(
       cache.run('a', DEFAULT_SETTINGS, async () => Promise.reject(new Error('offline'))),
     ).rejects.toThrow('offline');
@@ -98,7 +87,7 @@ describe('createFixCache', () => {
   });
 
   it('evicts the least recently used entry beyond the limit', async () => {
-    const cache = createFixCache(memoryStore(), 2);
+    const cache = createFixCache(memoryStorage(), 2);
     const compute = vi.fn(async (text: string) => Promise.resolve({ fixed: text, segments: [] }));
     async function run(text: string): Promise<FixResult> {
       return cache.run(text, DEFAULT_SETTINGS, async () => compute(text));
@@ -116,7 +105,7 @@ describe('createFixCache', () => {
   });
 
   it('ignores malformed stored data', async () => {
-    const store = memoryStore();
+    const store = memoryStorage();
     store.data[CACHE_STORAGE_KEY] = [
       'junk',
       { key: 'k', result: { fixed: 1 } },

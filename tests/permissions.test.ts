@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   NoAccessError,
   type PermissionsApi,
@@ -6,18 +6,9 @@ import {
   requestApiAccess,
   requireApiAccess,
 } from '../src/permissions';
+import { fakePermissions } from './helpers';
 
 const ANTHROPIC_ORIGIN = 'https://api.anthropic.com/*';
-
-function fakePermissions(granted: boolean): {
-  api: PermissionsApi;
-  contains: ReturnType<typeof vi.fn>;
-  request: ReturnType<typeof vi.fn>;
-} {
-  const contains = vi.fn(async () => Promise.resolve(granted));
-  const request = vi.fn(async () => Promise.resolve(granted));
-  return { api: { contains, request }, contains, request };
-}
 
 function failingPermissions(): PermissionsApi {
   return {
