@@ -45,19 +45,28 @@ export default tseslint.config(
   },
   {
     files: ['tests/**/*.ts'],
-    ...testingLibrary.configs['flat/dom'],
+    ...jestDom.configs['flat/all'],
   },
   {
     files: ['tests/**/*.ts'],
-    ...jestDom.configs['flat/recommended'],
-  },
-  {
-    files: ['tests/**/*.ts'],
+    plugins: { 'testing-library': testingLibrary },
     rules: {
+      ...Object.fromEntries(
+        Object.keys(testingLibrary.rules).map((name) => [`testing-library/${name}`, 'error']),
+      ),
+      // Keeps the DOM preset's rule options (userEvent calls are async, fireEvent calls are not).
+      ...testingLibrary.configs['flat/dom'].rules,
+      // Has no default for its required option.
+      'testing-library/consistent-data-testid': [
+        'error',
+        { testIdPattern: '^[a-z0-9]+(-[a-z0-9]+)*$' },
+      ],
+      // Wants a framework package instead of @testing-library/dom; this project uses no framework.
+      'testing-library/no-dom-import': 'off',
+      // Contradicts prefer-explicit-assert.
+      'testing-library/prefer-implicit-assert': 'off',
       'unicorn/max-nested-calls': 'off',
       '@typescript-eslint/no-non-null-assertion': 'off',
-      'testing-library/prefer-user-event': 'error',
-      'testing-library/prefer-user-event-setup': 'error',
     },
   },
   {
