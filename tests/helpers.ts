@@ -40,6 +40,19 @@ function isQueryRoot(root: unknown): root is HTMLElement {
 }
 
 /**
+Gives `document` an `ariaNotify` mock, as in browsers that have it. Undo with `unstubAriaNotify`.
+*/
+export function stubAriaNotify(): Mock<(announcement: string) => void> {
+  const notify = vi.fn<(announcement: string) => void>();
+  Object.defineProperty(document, 'ariaNotify', { configurable: true, value: notify });
+  return notify;
+}
+
+export function unstubAriaNotify(): void {
+  Reflect.deleteProperty(document, 'ariaNotify');
+}
+
+/**
 The first text node inside an element. Ranges need text nodes, which Testing Library does not query.
 */
 export function textNodeOf(element: Element): Text {

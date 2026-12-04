@@ -3,21 +3,18 @@ import { type Segment, isChangedSegment } from './messages';
 
 const CSS = `
 :host { all: initial; }
-.backdrop {
-  position: fixed; inset: 0; z-index: 2147483647;
-  display: flex; align-items: center; justify-content: center;
-  background: rgb(0 0 0 / 45%);
-  font: 14px/1.45 system-ui, sans-serif;
-  color-scheme: light dark;
-}
 .dialog {
-  box-sizing: border-box; width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
-  display: flex; flex-direction: column; gap: 12px; padding: 16px 20px;
-  overflow: auto; border-radius: 10px;
+  box-sizing: border-box; width: min(720px, calc(100vw - 32px)); max-width: none;
+  max-height: calc(100dvh - 32px); margin: auto;
+  padding: 16px 20px; overflow: auto; border-radius: 10px;
+  font: 14px/1.45 system-ui, sans-serif; color-scheme: light dark;
   background: Canvas; color: CanvasText;
   border: 1px solid color-mix(in srgb, CanvasText 30%, transparent);
   box-shadow: 0 0 0 1px light-dark(rgb(0 0 0 / 12%), rgb(255 255 255 / 22%)), 0 10px 40px rgb(0 0 0 / 35%);
 }
+.dialog[open] { display: flex; flex-direction: column; gap: 12px; }
+.dialog:modal { overscroll-behavior: contain; }
+.dialog::backdrop { background: rgb(0 0 0 / 45%); overscroll-behavior: contain; }
 .dialog:focus { outline: none; }
 h2 { margin: 0; font-size: 16px; }
 .diff {
@@ -38,11 +35,15 @@ h2 { margin: 0; font-size: 16px; }
   outline: 2px solid color-mix(in srgb, CanvasText 45%, transparent); outline-offset: 1px;
 }
 .tooltip {
-  position: fixed; z-index: 1; max-width: min(320px, calc(100vw - 16px)); pointer-events: none;
+  position: fixed; z-index: 1; max-width: min(320px, calc(100vw - 16px)); margin: 0;
   padding: 6px 10px; border-radius: 6px; font: 13px/1.4 system-ui, sans-serif;
   background: #202124; color: #fff; box-shadow: 0 4px 16px rgb(0 0 0 / 35%);
 }
 .tooltip[hidden] { display: none; }
+/* Bridges the gap to the correction, so the pointer can move onto the tooltip without leaving it. */
+.tooltip::before { content: ''; position: absolute; left: 0; right: 0; height: 6px; }
+.tooltip[data-side='above']::before { top: 100%; }
+.tooltip[data-side='below']::before { bottom: 100%; }
 .message { margin: 0; }
 .language { margin: 0; font-size: 12px; opacity: 0.7; }
 .error { color: light-dark(#b42318, #ff8a80); }
@@ -66,7 +67,7 @@ button.apply::before { content: '\\2713'; margin-right: 6px; }
   vertical-align: -1px; animation: spin 0.8s linear infinite;
 }
 .approval {
-  position: fixed; z-index: 2147483647; pointer-events: none;
+  position: fixed; inset: auto; margin: 0; padding: 0; border: 0; pointer-events: none;
   display: grid; place-items: center; width: 28px; height: 28px;
   border-radius: 50%; background: #1e8e3e; color: #fff;
   font: 700 16px system-ui, sans-serif; box-shadow: 0 4px 16px rgb(0 0 0 / 30%);
@@ -77,16 +78,21 @@ button.apply::before { content: '\\2713'; margin-right: 6px; }
   15%, 75% { opacity: 1; transform: translate(-50%, 0); }
   100% { opacity: 0; transform: translate(-50%, -6px); }
 }
-@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes spin { to { rotate: 360deg; } }
 @media (prefers-reduced-motion: reduce) {
-  .pending::before { animation: none; }
+  /* Slower, not stopped: it still shows that something is happening. */
+  .pending::before { animation-duration: 6s; }
   .approval { animation: approve-static 1.6s steps(1) forwards; }
   @keyframes approve-static { 0%, 90% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
 }
 .toast {
-  position: fixed; right: 16px; bottom: 16px; z-index: 2147483647;
+  position: fixed; inset: auto 16px 16px auto; margin: 0; border: 0;
   padding: 10px 14px; border-radius: 8px; font: 14px system-ui, sans-serif;
   background: #202124; color: #fff; box-shadow: 0 4px 16px rgb(0 0 0 / 35%);
+}
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
 }
 `;
 
@@ -194,24 +200,81 @@ function renderSegments(doc: Document, segments: readonly Segment[]): HTMLElemen
   return container;
 }
 
+// Keep in step with the height of `.tooltip::before` in CSS.
 const TOOLTIP_GAP_PX = 6;
 const TOOLTIP_EDGE_PX = 8;
 const HALF = 0.5;
 const TOAST_MS = 3000;
 const APPROVAL_MS = 1600;
+// A live region must exist before its text changes, or screen readers may skip it.
+const LIVE_REGION_DELAY_MS = 100;
+
+interface AriaNotifier {
+  ariaNotify: (announcement: string) => void;
+}
+
+function canAriaNotify(doc: Document): doc is Document & AriaNotifier {
+  return 'ariaNotify' in doc && typeof doc.ariaNotify === 'function';
+}
 
 /**
-One shared tooltip for every correction. It is `position: fixed` so the dialog's scroll clipping cannot cut it off.
+Has a screen reader read `message`: with `ariaNotify()` where the browser has it (Chrome 141,
+Firefox 150), else through a live region added to `root` empty and filled a moment later.
 */
-function attachTooltip(doc: Document, tooltip: HTMLElement, diff: HTMLElement): void {
-  let current: HTMLElement | undefined;
+function announce(doc: Document, root: ShadowRoot, message: string): void {
+  if (canAriaNotify(doc)) {
+    doc.ariaNotify(message);
+    return;
+  }
+  const region = el(doc, 'span', 'visually-hidden');
+  region.setAttribute('role', 'status');
+  root.append(region);
+  setTimeout(() => {
+    region.textContent = message;
+  }, LIVE_REGION_DELAY_MS);
+}
 
+/**
+Shows a connected element in the top layer, above page dialogs and fullscreen elements.
+*/
+function showOnTop(element: HTMLElement): void {
+  element.popover = 'manual';
+  element.showPopover();
+}
+
+interface Tooltip {
+  // Shows reasons for the corrections inside `diff` on hover and focus.
+  readonly attach: (diff: HTMLElement) => void;
+  readonly hide: () => void;
+  readonly isShown: () => boolean;
+}
+
+/**
+One shared tooltip for every correction. It is `position: fixed` so the dialog's scroll clipping
+cannot cut it off. The pointer can move onto it (WCAG 1.4.13 "hoverable").
+*/
+function createTooltip(doc: Document, tooltip: HTMLElement): Tooltip {
+  let current: HTMLElement | undefined;
+  let pendingHide: ReturnType<typeof setTimeout> | undefined;
+
+  function cancelHide(): void {
+    clearTimeout(pendingHide);
+    pendingHide = undefined;
+  }
+  // Leaving a correction or the tooltip hides it only if the pointer did not enter the other: the
+  // browser fires that `mouseover` in the same task, before this timer.
+  function hideSoon(): void {
+    cancelHide();
+    pendingHide = setTimeout(hide, 0);
+  }
   function hide(): void {
+    cancelHide();
     current?.removeAttribute('aria-describedby');
     current = undefined;
     tooltip.hidden = true;
   }
   function show(change: HTMLElement): void {
+    cancelHide();
     if (change === current) {
       return;
     }
@@ -228,13 +291,14 @@ function attachTooltip(doc: Document, tooltip: HTMLElement, diff: HTMLElement): 
     const centred = rect.left + (rect.width - width) * HALF;
     const left = Math.max(TOOLTIP_EDGE_PX, Math.min(centred, viewWidth - width - TOOLTIP_EDGE_PX));
     const above = rect.top - height - TOOLTIP_GAP_PX;
+    const fitsAbove = above >= TOOLTIP_EDGE_PX;
+    tooltip.dataset['side'] = fitsAbove ? 'above' : 'below';
     tooltip.style.left = `${String(left)}px`;
-    tooltip.style.top = `${String(above >= TOOLTIP_EDGE_PX ? above : rect.bottom + TOOLTIP_GAP_PX)}px`;
+    tooltip.style.top = `${String(fitsAbove ? above : rect.bottom + TOOLTIP_GAP_PX)}px`;
   }
   function changeAt(event: Event): HTMLElement | null {
     return event.target instanceof Element ? event.target.closest<HTMLElement>('.change') : null;
   }
-
   function onEnter(event: Event): void {
     const change = changeAt(event);
     if (change === null) {
@@ -243,10 +307,19 @@ function attachTooltip(doc: Document, tooltip: HTMLElement, diff: HTMLElement): 
       show(change);
     }
   }
-  diff.addEventListener('mouseover', onEnter);
-  diff.addEventListener('focusin', onEnter);
-  diff.addEventListener('mouseleave', hide);
-  diff.addEventListener('focusout', hide);
+
+  tooltip.addEventListener('mouseover', cancelHide);
+  tooltip.addEventListener('mouseleave', hideSoon);
+  return {
+    attach: (diff): void => {
+      diff.addEventListener('mouseover', onEnter);
+      diff.addEventListener('focusin', onEnter);
+      diff.addEventListener('mouseleave', hideSoon);
+      diff.addEventListener('focusout', hide);
+    },
+    hide,
+    isShown: (): boolean => tooltip.hidden === false,
+  };
 }
 
 /**
@@ -275,31 +348,86 @@ function isPlainEnterInDialog(event: KeyboardEvent, dialog: HTMLElement): boolea
   );
 }
 
+/**
+Whether a pointer event hit the dialog's backdrop: the event targets the dialog itself (as
+`::backdrop` hits do) at a point outside the dialog's box.
+*/
+function isOnBackdrop(dialog: HTMLElement, event: PointerEvent): boolean {
+  if (event.target !== dialog) {
+    return false;
+  }
+  const rect = dialog.getBoundingClientRect();
+  return (
+    event.clientX < rect.left ||
+    event.clientX > rect.right ||
+    event.clientY < rect.top ||
+    event.clientY > rect.bottom
+  );
+}
+
+function hasNativeLightDismiss(dialog: HTMLElement): boolean {
+  return 'closedBy' in dialog;
+}
+
+/**
+`closedby="any"` closes on a click outside in Chrome 134+ and Firefox 141+; older versions get the
+same behaviour from a press and release both on the backdrop.
+*/
+function closeOnBackdropClick(dialog: HTMLElement, close: () => void): void {
+  if (hasNativeLightDismiss(dialog)) {
+    return;
+  }
+  let pressedOnBackdrop = false;
+  dialog.addEventListener('pointerdown', (event) => {
+    pressedOnBackdrop = isOnBackdrop(dialog, event);
+  });
+  dialog.addEventListener('pointerup', (event) => {
+    if (pressedOnBackdrop && isOnBackdrop(dialog, event)) {
+      close();
+    }
+    pressedOnBackdrop = false;
+  });
+}
+
+const APPLY = 'apply';
+
 export function createModal(doc: Document): Modal {
   const { host, root } = mountHost(doc);
-  const backdrop = el(doc, 'div', 'backdrop');
-  backdrop.setAttribute('role', 'presentation');
-  const dialog = el(doc, 'div', 'dialog');
-  dialog.setAttribute('role', 'dialog');
-  dialog.setAttribute('aria-modal', 'true');
+  // A native modal dialog sits in the top layer (above page dialogs and fullscreen elements), makes
+  // the page inert, keeps Tab inside, closes on Esc and returns focus when it closes.
+  const dialog = el(doc, 'dialog', 'dialog');
   dialog.setAttribute('aria-label', 'Voran');
+  dialog.setAttribute('closedby', 'any');
   // Focusable so a click on the dialog's text keeps keyboard focus (and Enter) inside it.
   dialog.tabIndex = -1;
-  const tooltip = el(doc, 'div', 'tooltip');
-  tooltip.id = 'voran-tooltip';
-  tooltip.setAttribute('role', 'tooltip');
-  tooltip.hidden = true;
-  backdrop.append(dialog, tooltip);
-  root.append(backdrop);
+  // Inside the dialog, so the backdrop does not cover it.
+  const tooltipElement = el(doc, 'div', 'tooltip');
+  tooltipElement.id = 'voran-tooltip';
+  tooltipElement.setAttribute('role', 'tooltip');
+  tooltipElement.hidden = true;
+  const tooltip = createTooltip(doc, tooltipElement);
+  dialog.append(tooltipElement);
+  root.append(dialog);
 
   const { promise: closed, resolve: resolveClosed } = Promise.withResolvers<CloseReason>();
   // True while a correction is shown, so Enter applies it.
   let applyOnEnter = false;
 
+  function close(reason: CloseReason): void {
+    dialog.close(reason === 'apply' ? APPLY : '');
+  }
   function onKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Escape') {
+    // The page removed the dialog without closing it.
+    if (!dialog.isConnected) {
+      doc.removeEventListener('keydown', onKeydown, { capture: true });
+      return;
+    }
+    // The first Esc only hides the tooltip (WCAG 1.4.13 "dismissible"); cancelling the keydown
+    // keeps the dialog open. Otherwise Esc is left to the dialog's own close request.
+    if (event.key === 'Escape' && tooltip.isShown()) {
+      event.preventDefault();
       event.stopPropagation();
-      close('cancel');
+      tooltip.hide();
       return;
     }
     if (!applyOnEnter || !isPlainEnterInDialog(event, dialog)) {
@@ -309,17 +437,17 @@ export function createModal(doc: Document): Modal {
     event.stopPropagation();
     close('apply');
   }
-  function close(reason: CloseReason): void {
+  // Every way of closing (buttons, Enter, Esc, a click outside) ends here.
+  dialog.addEventListener('close', () => {
     doc.removeEventListener('keydown', onKeydown, { capture: true });
     host.remove();
-    resolveClosed(reason);
-  }
-  doc.addEventListener('keydown', onKeydown, { capture: true });
-  backdrop.addEventListener('mousedown', (event) => {
-    if (event.target === backdrop) {
-      close('cancel');
-    }
+    resolveClosed(dialog.returnValue === APPLY ? 'apply' : 'cancel');
   });
+  doc.addEventListener('keydown', onKeydown, { capture: true });
+  closeOnBackdropClick(dialog, () => {
+    close('cancel');
+  });
+  dialog.showModal();
 
   function render(body: readonly HTMLElement[], extra?: ErrorAction, applies = false): void {
     // Only the primary button (or Enter) applies a correction; Cancel, Esc and a click outside
@@ -332,6 +460,7 @@ export function createModal(doc: Document): Modal {
       applies ? 'Apply correction' : 'Close',
     );
     closeButton.type = 'button';
+    closeButton.autofocus = true;
     closeButton.addEventListener('click', () => {
       close(applies ? 'apply' : 'cancel');
     });
@@ -350,8 +479,9 @@ export function createModal(doc: Document): Modal {
       actions.append(cancelButton);
     }
     actions.append(closeButton);
-    tooltip.hidden = true;
-    dialog.replaceChildren(el(doc, 'h2', undefined, 'Voran'), ...body, actions);
+    tooltip.hide();
+    dialog.replaceChildren(el(doc, 'h2', undefined, 'Voran'), ...body, actions, tooltipElement);
+    // The dialog opened before its content existed, so `autofocus` alone found nothing to focus.
     closeButton.focus();
   }
 
@@ -370,7 +500,7 @@ export function createModal(doc: Document): Modal {
         return;
       }
       const container = renderSegments(doc, segments);
-      attachTooltip(doc, tooltip, container);
+      tooltip.attach(container);
       render([container, ...note], undefined, true);
     },
     showError: (message, action): void => {
@@ -381,7 +511,10 @@ export function createModal(doc: Document): Modal {
 
 export function showToast(doc: Document, message: string, durationMs: number = TOAST_MS): void {
   const { host, root } = mountHost(doc);
-  root.append(el(doc, 'div', 'toast', message));
+  const toast = el(doc, 'div', 'toast', message);
+  root.append(toast);
+  showOnTop(toast);
+  announce(doc, root, message);
   setTimeout(() => {
     host.remove();
   }, durationMs);
@@ -418,8 +551,9 @@ bottom-right corner otherwise.
 export function showPending(doc: Document, at?: Anchor | Point | null): () => void {
   const { host, root } = mountHost(doc);
   const pill = el(doc, 'div', 'toast pending', 'Checking…');
-  pill.setAttribute('role', 'status');
   root.append(pill);
+  showOnTop(pill);
+  announce(doc, root, 'Checking…');
   if (at !== undefined && at !== null && (!('width' in at) || hasArea(at))) {
     const view = doc.defaultView;
     const { width, height } = pill.getBoundingClientRect();
@@ -453,9 +587,11 @@ export function showApproval(
 ): void {
   const { host, root } = mountHost(doc);
   const badge = el(doc, 'div', 'approval', '✓');
-  badge.setAttribute('role', 'status');
-  badge.setAttribute('aria-label', 'Text is correct');
+  // The announcement carries the meaning; the glyph is decoration.
+  badge.setAttribute('aria-hidden', 'true');
   root.append(badge);
+  showOnTop(badge);
+  announce(doc, root, 'Text is correct');
 
   const view = doc.defaultView;
   const viewWidth = view?.innerWidth ?? 0;

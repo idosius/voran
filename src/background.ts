@@ -67,7 +67,9 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
     void chrome.runtime.openOptionsPage();
     return false;
   }
-  void handleFix(message.text).then(sendResponse);
+  void (async (): Promise<void> => {
+    sendResponse(await handleFix(message.text));
+  })();
   return true;
 });
 /* eslint-enable @typescript-eslint/strict-void-return */

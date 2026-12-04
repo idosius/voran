@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/dom';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createModal, showApproval, showPending, showToast } from '../src/modal';
-import { hosts, shadowRoot } from './helpers';
+import { hosts, shadowRoot, stubAriaNotify, unstubAriaNotify } from './helpers';
 
 beforeEach(() => {
   for (const host of hosts()) {
@@ -143,11 +143,13 @@ describe('createModal', () => {
       await user.hover(change);
       // The test DOM reports a zero-size tooltip: 6px above the correction's top.
       expect(tooltip).toHaveStyle({ top: '294px' });
+      expect(tooltip).toHaveAttribute('data-side', 'above');
 
       await user.unhover(within(shadowRoot()).getByRole('group', { name: 'Corrected text' }));
       box.mockReturnValue(new DOMRect(100, 2, 50, 20));
       await user.hover(change);
       expect(tooltip).toHaveStyle({ top: '28px' });
+      expect(tooltip).toHaveAttribute('data-side', 'below');
     });
 
     it('stays in place while the pointer moves within one correction', async () => {
@@ -158,6 +160,51 @@ describe('createModal', () => {
       await user.hover(within(shadowRoot()).getByRole('insertion'));
       expect(box).not.toHaveBeenCalled();
       expect(tooltip).toBeVisible();
+    });
+
+    it('stays while the pointer moves onto it and hides when it leaves', async () => {
+      const user = userEvent.setup();
+      const { change, tooltip } = open();
+      await user.hover(change);
+      await user.hover(tooltip);
+      expect(tooltip).toBeVisible();
+      await user.hover(change);
+      expect(tooltip).toBeVisible();
+      await user.hover(tooltip);
+      await user.hover(within(shadowRoot()).getByRole('heading', { name: 'Voran' }));
+      expect(tooltip).not.toBeVisible();
+    });
+
+    it('sits inside the dialog, so the backdrop does not cover it', () => {
+      const { tooltip } = open();
+      expect(within(shadowRoot()).getByRole('dialog')).toContainElement(tooltip);
+    });
+
+    it('closes on the first Escape and leaves the dialog for the second', async () => {
+      const user = userEvent.setup();
+      const { change, tooltip } = open();
+      await user.hover(change);
+      await user.keyboard('{Escape}');
+      expect(tooltip).not.toBeVisible();
+      expect(hosts()).toHaveLength(1);
+      await user.keyboard('{Escape}');
+      expect(hosts()).toHaveLength(0);
+    });
+
+    it('lets go of Escape once the page removes the dialog', async () => {
+      const user = userEvent.setup();
+      const { change } = open();
+      await user.hover(change);
+      for (const host of hosts()) {
+        host.remove();
+      }
+      const pageHandler = vi.fn<(event: KeyboardEvent) => void>();
+      document.addEventListener('keydown', pageHandler);
+      await user.keyboard('{Escape}');
+      document.removeEventListener('keydown', pageHandler);
+      expect(pageHandler).toHaveBeenCalledWith(
+        expect.objectContaining({ defaultPrevented: false }),
+      );
     });
 
     it('shows on keyboard focus and hides on blur', () => {
@@ -325,15 +372,56 @@ describe('createModal', () => {
     expect(pageHandler).toHaveBeenCalledOnce();
   });
 
-  it('cancels on backdrop click but not on dialog click', async () => {
+  it('opens as a modal dialog with the primary button focused', async () => {
     const user = userEvent.setup();
     const modal = createModal(document);
     modal.showResult('a', 'b', []);
-    await user.click(within(shadowRoot()).getByRole('dialog'));
+    const dialog = within(shadowRoot()).getByRole('dialog', { name: 'Voran' });
+    expect(dialog).toHaveAttribute('open');
+    expect(dialog).toHaveAttribute('closedby', 'any');
+    // Enter on the focused primary button clicks it.
+    await user.keyboard('{Enter}');
+    await expect(modal.closed).resolves.toBe('apply');
+  });
+
+  // The test DOM gives the dialog an empty box at (0, 0), so (50, 50) is outside it.
+  const OUTSIDE = { clientX: 50, clientY: 50 };
+
+  it('cancels on a press and release outside the dialog, without closedby support', async () => {
+    const user = userEvent.setup();
+    const modal = createModal(document);
+    modal.showResult('a', 'b', []);
+    const dialog = within(shadowRoot()).getByRole('dialog');
+    await user.click(within(dialog).getByRole('heading', { name: 'Voran' }));
+    await user.click(dialog);
+    // Pressed outside but released inside, e.g. a text selection dragged out: not a click outside.
+    await user.pointer([
+      { keys: '[MouseLeft>]', target: dialog, coords: OUTSIDE },
+      { keys: '[/MouseLeft]', target: within(dialog).getByRole('heading', { name: 'Voran' }) },
+    ]);
     expect(hosts()).toHaveLength(1);
-    await user.click(within(shadowRoot()).getByRole('presentation'));
+    await user.pointer({ keys: '[MouseLeft]', target: dialog, coords: OUTSIDE });
     await expect(modal.closed).resolves.toBe('cancel');
     expect(hosts()).toHaveLength(0);
+  });
+
+  it('leaves a click outside to closedby where the browser has it', async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(HTMLDialogElement.prototype, 'closedBy', {
+      configurable: true,
+      value: 'any',
+    });
+    try {
+      createModal(document).showResult('a', 'b', []);
+      await user.pointer({
+        keys: '[MouseLeft]',
+        target: within(shadowRoot()).getByRole('dialog'),
+        coords: OUTSIDE,
+      });
+      expect(hosts()).toHaveLength(1);
+    } finally {
+      Reflect.deleteProperty(HTMLDialogElement.prototype, 'closedBy');
+    }
   });
 
   it('shows an error with an optional action', async () => {
@@ -369,16 +457,16 @@ describe('showPending', () => {
   it('shows a non-modal pill until dismissed', () => {
     const dismiss = showPending(document);
     const view = within(shadowRoot());
-    expect(view.getByRole('status')).toHaveTextContent('Checking');
-    expect(view.queryByRole('presentation')).not.toBeInTheDocument();
-    expect(view.getByRole('status')).not.toHaveAttribute('style');
+    expect(view.getByText('Checking…')).toBeInTheDocument();
+    expect(view.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(view.getByText('Checking…')).not.toHaveAttribute('style');
     dismiss();
     expect(hosts()).toHaveLength(0);
   });
 
   it('appears next to the mouse when a point is given', () => {
     const dismiss = showPending(document, { x: 100, y: 200 });
-    expect(within(shadowRoot()).getByRole('status')).toHaveStyle({
+    expect(within(shadowRoot()).getByText('Checking…')).toHaveStyle({
       left: '112px',
       top: '216px',
       bottom: 'auto',
@@ -389,13 +477,16 @@ describe('showPending', () => {
   it('covers the text when given an anchor', () => {
     const dismiss = showPending(document, { top: 300, left: 100, width: 200, height: 20 });
     // The test DOM reports a zero-size pill: centred on the anchor's centre (200, 310).
-    expect(within(shadowRoot()).getByRole('status')).toHaveStyle({ left: '200px', top: '310px' });
+    expect(within(shadowRoot()).getByText('Checking…')).toHaveStyle({
+      left: '200px',
+      top: '310px',
+    });
     dismiss();
   });
 
   it('keeps the corner pill for an anchor without area', () => {
     const dismiss = showPending(document, { top: 0, left: 0, width: 0, height: 0 });
-    expect(within(shadowRoot()).getByRole('status')).not.toHaveAttribute('style');
+    expect(within(shadowRoot()).getByText('Checking…')).not.toHaveAttribute('style');
     dismiss();
   });
 
@@ -404,7 +495,7 @@ describe('showPending', () => {
       x: window.innerWidth + 500,
       y: window.innerHeight + 500,
     });
-    const pill = within(shadowRoot()).getByRole('status');
+    const pill = within(shadowRoot()).getByText('Checking…');
     expect(pixels(getComputedStyle(pill).left)).toBeLessThanOrEqual(window.innerWidth);
     expect(pixels(getComputedStyle(pill).top)).toBeLessThanOrEqual(window.innerHeight);
     dismiss();
@@ -416,10 +507,10 @@ describe('showApproval', () => {
     vi.useFakeTimers();
     showApproval(document, { top: 300, left: 100, width: 200, height: 20 }, 1000);
     const view = within(shadowRoot());
-    const badge = view.getByRole('status', { name: 'Text is correct' });
-    expect(badge).toHaveTextContent('✓');
+    const badge = view.getByText('✓');
+    expect(badge).toHaveAttribute('aria-hidden', 'true');
     expect(badge).toHaveStyle({ top: '296px' });
-    expect(view.queryByRole('presentation')).not.toBeInTheDocument();
+    expect(view.queryByRole('dialog')).not.toBeInTheDocument();
     vi.advanceTimersByTime(1000);
     expect(hosts()).toHaveLength(0);
   });
@@ -427,19 +518,19 @@ describe('showApproval', () => {
   it('treats a real DOMRect as an anchor, not a mouse point', () => {
     vi.useFakeTimers();
     showApproval(document, new DOMRect(100, 300, 200, 20));
-    expect(within(shadowRoot()).getByRole('status')).toHaveStyle({ top: '296px', left: '200px' });
+    expect(within(shadowRoot()).getByText('✓')).toHaveStyle({ top: '296px', left: '200px' });
   });
 
   it('appears where the pending pill was when given a mouse point', () => {
     vi.useFakeTimers();
     showApproval(document, { x: 100, y: 200 });
-    expect(within(shadowRoot()).getByRole('status')).toHaveStyle({ top: '216px', left: '126px' });
+    expect(within(shadowRoot()).getByText('✓')).toHaveStyle({ top: '216px', left: '126px' });
   });
 
   it('falls back to the viewport centre without a usable anchor', () => {
     vi.useFakeTimers();
     showApproval(document, null);
-    expect(within(shadowRoot()).getByRole('status')).toHaveStyle({
+    expect(within(shadowRoot()).getByText('✓')).toHaveStyle({
       top: `${String(window.innerHeight / 2)}px`,
     });
     showApproval(document, { top: 0, left: 0, width: 0, height: 0 });
@@ -449,8 +540,34 @@ describe('showApproval', () => {
   it('keeps the badge on screen when the anchor is above the viewport', () => {
     vi.useFakeTimers();
     showApproval(document, { top: -500, left: -500, width: 10, height: 10 });
-    const badge = within(shadowRoot()).getByRole('status');
+    const badge = within(shadowRoot()).getByText('✓');
     expect(badge).toHaveStyle({ top: '8px' });
     expect(pixels(getComputedStyle(badge).left)).toBeGreaterThan(0);
+  });
+});
+
+describe('announcements', () => {
+  afterEach(() => {
+    unstubAriaNotify();
+  });
+
+  it('go through ariaNotify where the browser has it', () => {
+    vi.useFakeTimers();
+    const notify = stubAriaNotify();
+    showPending(document)();
+    showToast(document, 'Copied');
+    showApproval(document, null);
+    expect(notify.mock.calls).toEqual([['Checking…'], ['Copied'], ['Text is correct']]);
+    vi.advanceTimersByTime(100);
+    expect(within(shadowRoot()).queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('fall back to a live region that exists before its text', () => {
+    vi.useFakeTimers();
+    showToast(document, 'Copied', 1000);
+    const region = within(shadowRoot()).getByRole('status');
+    expect(region).toBeEmptyDOMElement();
+    vi.advanceTimersByTime(100);
+    expect(region).toHaveTextContent('Copied');
   });
 });

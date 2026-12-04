@@ -92,7 +92,7 @@ describe('runCorrection', () => {
     const { deps, resolve } = pendingDeps();
     const done = runCorrection(document, deps, 'Gut.', null, { x: 10, y: 20 });
 
-    expect(within(shadowRoot()).getByRole('status')).toHaveTextContent('Checking…');
+    expect(within(shadowRoot()).getByText('Checking…')).toBeInTheDocument();
     resolve({ ok: true, result: { fixed: 'Gut.', segments: [] } });
     await done;
     expect(within(shadowRoot()).queryByText('Checking…')).not.toBeInTheDocument();
@@ -102,7 +102,7 @@ describe('runCorrection', () => {
     const { deps, resolve } = pendingDeps();
     const done = runCorrection(document, deps, 'Gut.', null, { x: 10, y: 20 });
 
-    expect(within(shadowRoot()).getByRole('status')).toHaveStyle({ left: '22px', top: '36px' });
+    expect(within(shadowRoot()).getByText('Checking…')).toHaveStyle({ left: '22px', top: '36px' });
     resolve({ ok: true, result: { fixed: 'Gut.', segments: [] } });
     await done;
   });
@@ -116,7 +116,10 @@ describe('runCorrection', () => {
     const { deps, resolve } = pendingDeps();
     const done = runCorrection(document, deps, '', target, { x: 10, y: 20 });
 
-    expect(within(shadowRoot()).getByRole('status')).toHaveStyle({ left: '200px', top: '310px' });
+    expect(within(shadowRoot()).getByText('Checking…')).toHaveStyle({
+      left: '200px',
+      top: '310px',
+    });
     resolve({ ok: true, result: { fixed: 'Ich bim müde.', segments: [] } });
     await done;
   });
@@ -166,9 +169,7 @@ describe('runCorrection', () => {
     const deps = fakeDeps({ ok: true, result: { fixed: 'Gut.', segments: [] } });
     await runCorrection(document, deps, 'Gut.', null, null);
 
-    expect(
-      within(shadowRoot()).getByRole('status', { name: 'Text is correct' }),
-    ).toBeInTheDocument();
+    expect(within(shadowRoot()).getByText('✓')).toBeInTheDocument();
     expect(within(shadowRoot()).queryByRole('dialog')).not.toBeInTheDocument();
   });
 

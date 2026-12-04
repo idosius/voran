@@ -15,7 +15,7 @@ Works in Chrome, Firefox and other Chromium browsers like Edge, Brave, Opera and
 ## Requirements
 
 - Node.js 22 or newer
-- Chrome 120 or newer (or another Chromium browser based on version 120 or newer), or desktop Firefox 140 or newer
+- Chrome 123 or newer (or another Chromium browser based on version 123 or newer), or desktop Firefox 140 or newer
 - An API key from Anthropic or OpenAI
 
 ## Install
@@ -84,7 +84,7 @@ dialog applied -> content script replaces text
 - `src/openai.ts`: OpenAI Responses API adapter (model `gpt-6-luna`).
 - `src/providers.ts`: provider names, hosts and key links.
 - `src/diff.ts`: inline word-level diff via the `diff` package.
-- `src/modal.ts`: dialog and toast in a shadow root. All text is inserted with `textContent`; `innerHTML` is banned by lint.
+- `src/modal.ts`: dialog (a native modal `<dialog>`), pending pill, checkmark and toast (popovers) in a shadow root. All text is inserted with `textContent`; `innerHTML` is banned by lint.
 - `src/replace.ts`: selection capture and replacement for fields, contenteditable and read-only text.
 - `src/languages.ts`: supported languages (English and native names), settings validation.
 - `src/options.ts`, `src/options.html`: provider, API key and language settings (searchable language lists).
@@ -151,6 +151,12 @@ Make an HTML file with a `<textarea>`, an `<input>`, a `<div contenteditable>` a
 - [ ] Auto-detect: German, French and Japanese text are each corrected in their own language. With language = Spanish and explanations = Same as text, Spanish text is corrected with Spanish reasons.
 - [ ] Detected language: with language = auto-detect, the dialog shows "Detected language: …" under the diff; with a fixed language, no such line appears.
 - [ ] Arabic or Hebrew text renders right-to-left in the dialog.
+- [ ] Page dialogs: add a `<dialog>` holding a `<textarea>` to the test page and open it with `showModal()`. Correcting text in it works: the pill, the Voran dialog and the toast appear above the page dialog, and the Voran dialog takes clicks and keys.
+- [ ] Keyboard: Tab stays inside the Voran dialog. After Cancel, Esc or a click outside, focus returns to where it was.
+- [ ] Tooltip: the pointer can move from a correction onto its tooltip without it closing. With a tooltip open, the first Esc closes only the tooltip, the second the dialog.
+- [ ] Screen reader (VoiceOver, NVDA): "Checking…", "Text is correct" and the toast text are announced.
+- [ ] Reduced motion (system setting): the pending spinner turns slowly instead of stopping.
+- [ ] Options: typing an API key does not make the browser offer to save a password.
 - [ ] Fresh install: the options page opens by itself.
 - [ ] API access: revoke "Access your data for api.anthropic.com" in `about:addons` > Voran > Permissions (Firefox). Voran shows an error with an **Open options** button; an already-open options page shows **Grant access to api.anthropic.com** without reloading. Dismissing the prompt shows "Access not granted."; granting hides the button and corrections work again. Cached text and text without letters still give their normal result while access is revoked.
 

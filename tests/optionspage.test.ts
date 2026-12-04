@@ -79,6 +79,11 @@ describe('attachOptions', () => {
 
     expect(providerSelect()).toHaveValue('anthropic');
     expect(screen.getByLabelText('Anthropic API key')).toHaveValue('sk-ant-1');
+    // Not "off", which browsers ignore on password fields and then offer to save the key.
+    expect(screen.getByLabelText('Anthropic API key')).toHaveAttribute(
+      'autocomplete',
+      'new-password',
+    );
     expect(languageInput()).toHaveValue('German — Deutsch');
     expect(reasonInput()).toHaveValue('English');
   });
