@@ -107,9 +107,8 @@ Done (dev build): items 1, 2, the plain `chrome.*` choice in 3, and the `web-ext
 1. Thin wiring is untested: extract `handleFix`, `sendStart`, and the `run` flow from `background.ts`/`content.ts` into testable modules (mock `chrome.*`), keep entry files trivial. Coverage thresholds stay 90/85.
 2. `modal.ts` is 411 lines: split into `diffView`, `toast`/`status`, `dialog`. Lowest branch coverage in repo (84.5%).
 3. CI: `.github/workflows/ci.yml` running `npm ci && npm run check && npm run build && npm audit --omit=dev`.
-4. `AGENTS.md` titled "CLAUDE.md": add a `CLAUDE.md` pointer or rename the heading.
-5. Dedupe constants/strings (error messages in `claude.ts`, `content.ts`).
-6. Release script: build, zip `dist/` without sourcemaps.
+4. Dedupe constants/strings (error messages in `claude.ts`, `content.ts`).
+5. Release script: build, zip `dist/` without sourcemaps.
 
 ## Suggested order
 
