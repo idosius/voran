@@ -3,7 +3,8 @@ name: Release
 # Publishes a release when a push to main carries a version (package.json) that has no
 # v<version> tag yet: builds, signs the Firefox add-on (AMO unlisted channel), then creates the tag
 # and the GitHub release with all files attached. To release, run `npm version patch|minor|major`
-# in a pull request.
+# in a pull request. If a run fails after the upload to AMO (for example while waiting for approval),
+# re-run it: signing picks up the version AMO already has instead of uploading it again.
 
 on:
   push:
@@ -63,18 +64,36 @@ jobs:
           npx web-ext build --source-dir dist/chrome --artifacts-dir artifacts --filename "voran-chrome-$VERSION.zip"
           git archive --format zip -o "artifacts/voran-source-$VERSION.zip" HEAD
 
+      # Kept with the run, so a run that fails while signing still has the Chrome and source zips.
+      - name: Save Chrome build and source
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: voran-${{ env.VERSION }}
+          path: artifacts/
+          if-no-files-found: error
+          overwrite: true
+
+      # amo-signed.mjs exits 3 when AMO has no such version yet; otherwise it waits for the version an
+      # earlier run uploaded and downloads it, since web-ext sign cannot upload a version twice.
       - name: Sign Firefox add-on (AMO unlisted)
         env:
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
         run: |
-          npx web-ext sign --channel unlisted --source-dir dist/firefox --artifacts-dir signed \
-            --upload-source-code "artifacts/voran-source-$VERSION.zip" \
-            --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" \
-            --approval-timeout 1800000
-          xpi=$(find signed -name '*.xpi' -print -quit)
-          test -n "$xpi"
-          mv "$xpi" "artifacts/voran-firefox-$VERSION.xpi"
+          xpi_path="artifacts/voran-firefox-$VERSION.xpi"
+          status=0
+          node scripts/amo-signed.mjs dist/firefox "$xpi_path" 1800 || status=$?
+          if [ "$status" = 3 ]; then
+            npx web-ext sign --channel unlisted --source-dir dist/firefox --artifacts-dir signed \
+              --upload-source-code "artifacts/voran-source-$VERSION.zip" \
+              --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" \
+              --approval-timeout 1800000
+            xpi=$(find signed -name '*.xpi' -print -quit)
+            test -n "$xpi"
+            mv "$xpi" "$xpi_path"
+          elif [ "$status" != 0 ]; then
+            exit "$status"
+          fi
 
       - name: Write Firefox update manifest
         run: |
