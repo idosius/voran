@@ -8,7 +8,9 @@
 //
 // Options: --label NAME (saves eval/results/NAME.json), --reps N (runs per case, default 2),
 // --only ID_PREFIX (e.g. --only de), --provider anthropic|openai (default anthropic; openai also
-// needs OPENAI_API_KEY, the judge always uses ANTHROPIC_API_KEY).
+// needs OPENAI_API_KEY, the judge always uses ANTHROPIC_API_KEY), --no-list-first (drops the
+// instruction to name the mistakes in plain text before the tool call, to measure its effect;
+// real runs only).
 // After a run, the table also shows eval/results/baseline.json for comparison, if it exists.
 //
 // How a case is graded:
@@ -40,6 +42,7 @@ const { values: options } = parseArgs({
     only: { type: 'string' },
     fake: { type: 'string' },
     provider: { type: 'string', default: 'anthropic' },
+    'no-list-first': { type: 'boolean', default: false },
   },
 });
 const reps = Number(options.reps);
@@ -47,6 +50,10 @@ const fake = options.fake;
 const provider = options.provider;
 if (fake !== undefined && fake !== 'perfect' && fake !== 'lazy') {
   throw new Error('--fake must be "perfect" or "lazy"');
+}
+if (fake !== undefined && options['no-list-first']) {
+  // Fake replies ignore the prompt, so the flag would change nothing.
+  throw new Error('--no-list-first needs a real run, not --fake');
 }
 if (provider !== 'anthropic' && provider !== 'openai') {
   throw new Error('--provider must be "anthropic" or "openai"');
@@ -91,7 +98,7 @@ async function loadApp() {
   const out = await build({
     stdin: {
       contents:
-        "export { fixText } from './src/correction'; export { DEFAULT_SETTINGS } from './src/languages';",
+        "export { fixText, LIST_FIRST_INSTRUCTION } from './src/correction'; export { DEFAULT_SETTINGS } from './src/languages';",
       resolveDir: process.cwd(),
       loader: 'ts',
     },
@@ -119,7 +126,7 @@ function fakeToolReply(name, input) {
 /** A canned API reply for --fake: either exactly the planted fixes, or "already correct". */
 function fakeReply(testCase) {
   if (fake === 'lazy' || testCase.mistakes.length === 0) {
-    return fakeToolReply('confirm_correct', {});
+    return fakeToolReply('submit_correction', { segments: [] });
   }
   const segments = [];
   let cursor = 0;
@@ -134,11 +141,24 @@ function fakeReply(testCase) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** The request body without the list-first line of the system prompt (Claude or OpenAI). */
+function withoutListFirst(app, body) {
+  // The line as it appears inside the JSON string, with the line break after it.
+  const encoded = JSON.stringify(`${app.LIST_FIRST_INSTRUCTION}\n`).slice(1, -1);
+  if (!body.includes(encoded)) {
+    throw new Error('--no-list-first: instruction not found in the request');
+  }
+  return body.replace(encoded, '');
+}
+
 /** Runs the app once. Records every API call it makes, including its own retry. */
 async function runApp(app, testCase) {
   for (let attempt = 1; ; attempt++) {
     const calls = [];
     const recordingFetch = async (url, init) => {
+      if (options['no-list-first']) {
+        init = { ...init, body: withoutListFirst(app, init.body) };
+      }
       const started = Date.now();
       const response = fake ? Response.json(fakeReply(testCase)) : await fetch(url, init);
       const text = await response.text();

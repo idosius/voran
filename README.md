@@ -79,7 +79,7 @@ dialog applied -> content script replaces text
 
 - `src/background.ts`: context menu, settings and API key lookup, correction call. The key never reaches page context.
 - `src/content.ts`: captures the selection on `contextmenu`, drives the dialog, applies the replacement.
-- `src/correction.ts`: provider-neutral prompt, tools, retry, timeout and segment alignment. The model must call one of two tools: `submit_correction` (ordered `segments`: unchanged `text` or `original`/`fixed`/`reason`, validated; `fixed` is derived) or `confirm_correct` (text already correct). No free text is parsed.
+- `src/correction.ts`: provider-neutral prompt, tools, retry, timeout and segment alignment. The model names the mistakes in plain text first (ignored), then calls `submit_correction` (ordered `segments`: unchanged `text` or `original`/`fixed`/`reason`, validated; `fixed` is derived). Segments without a correction mean the text is already correct. No free text is parsed.
 - `src/claude.ts`: Anthropic Messages API adapter (model `claude-haiku-5-5`).
 - `src/openai.ts`: OpenAI Responses API adapter (model `gpt-6-luna`).
 - `src/providers.ts`: provider names, hosts and key links.

@@ -25,6 +25,10 @@ function functionCall(name: string, args: unknown): unknown {
   };
 }
 
+function unchanged(text: string): unknown {
+  return functionCall('submit_correction', { segments: [{ text }] });
+}
+
 function plainReply(): unknown {
   return {
     status: 'completed',
@@ -49,7 +53,7 @@ function sentBody(fetchMock: typeof fetch, call = 0): Record<string, unknown> {
 }
 
 describe('fixText with OpenAI', () => {
-  it('sends a Responses API request with both tools', async () => {
+  it('sends a Responses API request with the correction tool', async () => {
     const segments = [
       { text: 'Die Kinder ' },
       { original: 'spielt', fixed: 'spielen', reason: 'verb agreement' },
@@ -77,34 +81,36 @@ describe('fixText with OpenAI', () => {
       input: 'Die Kinder spielt.',
       reasoning: { effort: 'low' },
       tool_choice: 'auto',
+      parallel_tool_calls: false,
       store: false,
     });
     expect(body['max_output_tokens']).toBeGreaterThan(18 * 2);
     expect(body['tools']).toMatchObject([
       { type: 'function', name: 'submit_correction', strict: false },
-      { type: 'function', name: 'confirm_correct', strict: false },
     ]);
+    expect(body['tools']).toHaveLength(1);
   });
 
-  it('treats confirm_correct as already correct', async () => {
-    const result = await fix('Ich bin müde.', fetchReturning(functionCall('confirm_correct', {})));
+  it('treats segments without a correction as already correct', async () => {
+    const result = await fix('Ich bin müde.', fetchReturning(unchanged('Ich bin müde.')));
 
     expect(result).toStrictEqual({ fixed: 'Ich bin müde.', segments: [] });
   });
 
-  it('retries once on a plain answer, then treats the text as correct', async () => {
+  it('retries once on a plain answer, then rejects instead of calling the text correct', async () => {
     const fetchMock = fetchReturning(plainReply(), plainReply());
-    const result = await fix('Gut.', fetchMock);
 
-    expect(result).toStrictEqual({ fixed: 'Gut.', segments: [] });
+    await expect(fix('Gut.', fetchMock)).rejects.toThrow('Unexpected response from OpenAI.');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('uses the tool call of the retry', async () => {
-    const fetchMock = fetchReturning(plainReply(), functionCall('confirm_correct', {}));
+  it('forces the tool call on the retry and uses its answer', async () => {
+    const fetchMock = fetchReturning(plainReply(), unchanged('Gut.'));
 
     await expect(fix('Gut.', fetchMock)).resolves.toStrictEqual({ fixed: 'Gut.', segments: [] });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sentBody(fetchMock)['tool_choice']).toBe('auto');
+    expect(sentBody(fetchMock, 1)['tool_choice']).toBe('required');
   });
 
   it('does not retry a refusal', async () => {
@@ -155,7 +161,13 @@ describe('fixText with OpenAI', () => {
 
   it('reads tool calls when the reply has no status', async () => {
     const body = {
-      output: [{ type: 'function_call', name: 'confirm_correct', arguments: '{}' }],
+      output: [
+        {
+          type: 'function_call',
+          name: 'submit_correction',
+          arguments: JSON.stringify({ segments: [{ text: 'a' }] }),
+        },
+      ],
     };
 
     await expect(fix('a', fetchReturning(body))).resolves.toStrictEqual({
@@ -178,7 +190,7 @@ describe('fixText with OpenAI', () => {
   it('uses the retry after garbled arguments', async () => {
     const fetchMock = fetchReturning(
       functionCall('submit_correction', '{not json'),
-      functionCall('confirm_correct', {}),
+      unchanged('Gut.'),
     );
 
     await expect(fix('Gut.', fetchMock)).resolves.toStrictEqual({ fixed: 'Gut.', segments: [] });
