@@ -1,7 +1,7 @@
 import { within } from '@testing-library/dom';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { applyEdits, extractText, planEdits } from '../src/richtext';
-import { textNodeOf } from './helpers';
+import { defined, textNodeOf } from './helpers';
 
 function setup(html: string): HTMLDivElement {
   const div = document.createElement('div');
@@ -122,7 +122,7 @@ describe('rich text', () => {
       const edits = planEdits(map, 'Ich habe ein Fehler!');
 
       expect(edits).not.toBeNull();
-      expect(applyEdits(document, div, edits!)).toBe(true);
+      expect(applyEdits(document, div, defined(edits, 'planned edits'))).toBe(true);
       expect(within(div).getByText('hl', { selector: 'b' })).toBeInTheDocument();
       expect(div).toHaveTextContent('Ich habe ein Fehler!');
     });
@@ -133,7 +133,7 @@ describe('rich text', () => {
       const edits = planEdits(map, 'Der Hund bellt laut.');
 
       expect(edits).not.toBeNull();
-      expect(applyEdits(document, div, edits!)).toBe(true);
+      expect(applyEdits(document, div, defined(edits, 'planned edits'))).toBe(true);
       expect(div).toHaveTextContent('Der Hund bellt laut.');
       expect(within(div).getByText(/bellt/u, { selector: 'b' })).toBeInTheDocument();
     });
@@ -142,7 +142,7 @@ describe('rich text', () => {
       const div = setup('<p><b>Hund</b></p>');
       const edits = planEdits(extractText(rangeAll(div)), 'Der Hund');
 
-      expect(applyEdits(document, div, edits!)).toBe(true);
+      expect(applyEdits(document, div, defined(edits, 'planned edits'))).toBe(true);
       expect(div).toHaveTextContent('Der Hund');
     });
 
@@ -170,7 +170,7 @@ describe('rich text', () => {
   describe(applyEdits, () => {
     it('stops when the page detached the text meanwhile', () => {
       const div = setup('<p>Das ist ist gut</p>');
-      const edits = planEdits(extractText(rangeAll(div)), 'Dies ist gut')!;
+      const edits = defined(planEdits(extractText(rangeAll(div)), 'Dies ist gut'), 'planned edits');
       div.replaceChildren();
 
       expect(applyEdits(document, div, edits)).toBe(false);

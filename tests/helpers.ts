@@ -61,6 +61,16 @@ export function unstubAriaNotify(): void {
 /**
 The first text node inside an element. Ranges need text nodes, which Testing Library does not query.
 */
+/**
+Narrows a value that a test expects to exist; throws with the given description when it does not.
+*/
+export function defined<T>(value: T | null | undefined, what: string): T {
+  if (value === null || value === undefined) {
+    throw new TypeError(`expected ${what}`);
+  }
+  return value;
+}
+
 export function textNodeOf(element: Element): Text {
   const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode();
   if (!(text instanceof Text)) {

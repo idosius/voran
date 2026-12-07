@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { extractText } from '../src/richtext';
 import { type Target, anchorRect, applyReplacement, captureTarget } from '../src/replace';
-import { textNodeOf } from './helpers';
+import { defined, textNodeOf } from './helpers';
 
 function selectRange(node: Node, start: number, end: number): void {
   const range = document.createRange();
@@ -97,7 +97,7 @@ describe('replace', () => {
       const area = document.createElement('textarea');
       area.value = 'Die Kinder spielt im Garten';
       document.body.append(area);
-      const onInput = vi.fn<() => void>();
+      const onInput = vi.fn<(event: Event) => void>();
       area.addEventListener('input', onInput);
       const target: Target = {
         kind: 'field',
@@ -136,7 +136,9 @@ describe('replace', () => {
       const target = captureTarget(document);
 
       expect(target?.kind).toBe('editable');
-      await expect(applyReplacement(document, target!, 'einen Fehler')).resolves.toBe('replaced');
+      await expect(
+        applyReplacement(document, defined(target, 'a captured target'), 'einen Fehler'),
+      ).resolves.toBe('replaced');
       expect(div).toHaveTextContent('Ich habe einen Fehler');
     });
 
@@ -146,7 +148,7 @@ describe('replace', () => {
       div.textContent = 'Hallo Welt';
       document.body.append(div);
       selectRange(textNodeOf(screen.getByText('Hallo Welt')), 0, 5);
-      const target = captureTarget(document)!;
+      const target = defined(captureTarget(document), 'a captured target');
       div.textContent = 'Anderer Text';
       const writeText = vi.fn<(text: string) => Promise<void>>(async () => Promise.resolve());
       vi.stubGlobal('navigator', { clipboard: { writeText } });
@@ -277,7 +279,7 @@ describe('replace', () => {
         '<p>Ich <b>habe ein</b> Fehler</p><ul><li>Das sind <a href="#x">Hunde</a></li></ul>',
       );
       selectAll(div);
-      const target = captureTarget(document)!;
+      const target = defined(captureTarget(document), 'a captured target');
 
       expect(target.original).toBe('Ich habe ein Fehler\nDas sind Hunde');
       await expect(
@@ -293,7 +295,7 @@ describe('replace', () => {
     it('handles nbsp and zero-width characters from pasted content', async () => {
       const div = editable('<p>Ich\u{A0}habe\u{200B} ein Fehler</p>');
       selectAll(div);
-      const target = captureTarget(document)!;
+      const target = defined(captureTarget(document), 'a captured target');
 
       expect(target.original).toBe('Ich habe ein Fehler');
       await expect(applyReplacement(document, target, 'Ich habe einen Fehler')).resolves.toBe(
@@ -306,7 +308,7 @@ describe('replace', () => {
     it('falls back to plain text when a correction crosses a paragraph break', async () => {
       const div = editable('<p>Ein Satz</p><p>Zwei Satz</p>');
       selectAll(div);
-      const target = captureTarget(document)!;
+      const target = defined(captureTarget(document), 'a captured target');
 
       await expect(applyReplacement(document, target, 'Ein Satz. Zwei Sätze.')).resolves.toBe(
         'replaced',
@@ -317,7 +319,7 @@ describe('replace', () => {
     it('copies when the page changed after capture', async () => {
       const div = editable('<p>Ich <b>habe</b> ein Fehler</p>');
       selectAll(div);
-      const target = captureTarget(document)!;
+      const target = defined(captureTarget(document), 'a captured target');
       textNodeOf(within(div).getByText('habe', { selector: 'b' })).textContent = 'hatte';
       const writeText = vi.fn<(text: string) => Promise<void>>(async () => Promise.resolve());
       vi.stubGlobal('navigator', { clipboard: { writeText } });
@@ -332,7 +334,7 @@ describe('replace', () => {
     it('copies when the page rewrites the text while the edits are applied', async () => {
       const div = editable('<p>Ich <b>habe</b> ein Fehler</p>');
       selectAll(div);
-      const target = captureTarget(document)!;
+      const target = defined(captureTarget(document), 'a captured target');
       // A page script reacting to the first edit (the last hunk) rewrites the word of the next one.
       const exec = vi.fn<(command: string, showUi?: boolean, value?: string) => boolean>(() => {
         textNodeOf(within(div).getByText('habe', { selector: 'b' })).textContent = 'hat';
@@ -351,7 +353,7 @@ describe('replace', () => {
     it('edits inside nested editable elements from the outermost editable host', async () => {
       const div = editable('<p contenteditable="true">Ich habe ein Fehler</p>');
       selectRange(textNodeOf(within(div).getByText('Ich habe ein Fehler')), 0, 19);
-      const target = captureTarget(document)!;
+      const target = defined(captureTarget(document), 'a captured target');
 
       expect(target.kind).toBe('editable');
       await expect(applyReplacement(document, target, 'Ich habe einen Fehler')).resolves.toBe(
@@ -364,7 +366,7 @@ describe('replace', () => {
     it('uses execCommand per hunk, deleting with the delete command', async () => {
       const div = editable('<p>Das ist ist <i>gut</i></p>');
       selectAll(div);
-      const target = captureTarget(document)!;
+      const target = defined(captureTarget(document), 'a captured target');
       const exec = vi.fn<(command: string, showUi?: boolean, value?: string) => boolean>(
         () => true,
       );

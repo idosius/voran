@@ -464,7 +464,7 @@ describe('modal', () => {
     it('shows an error with an optional action', async () => {
       const user = userEvent.setup();
       const modal = createModal(document);
-      const run = vi.fn<() => void>();
+      const run = vi.fn<(event?: MouseEvent) => void>();
       modal.showError('No API key set.', { label: 'Open options', run });
 
       expect(within(shadowRoot()).getByText('No API key set.')).toBeInTheDocument();
