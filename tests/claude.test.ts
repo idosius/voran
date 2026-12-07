@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CorrectionError, buildSystemPrompt, fixText } from '../src/correction';
 import { MAX_INPUT_CHARS, MODELS } from '../src/constants';
-import { DEFAULT_SETTINGS, type Settings } from '../src/languages';
-import { type SystemBlock, sentRequest } from './helpers';
+import { SETTINGS, type SystemBlock, sentRequest } from './helpers';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return Response.json(body, { status });
@@ -23,7 +22,7 @@ function systemText(blocks: readonly SystemBlock[]): string {
 }
 
 async function fix(text: string, key: string, fetchImpl: typeof fetch): ReturnType<typeof fixText> {
-  return fixText(text, key, DEFAULT_SETTINGS, fetchImpl);
+  return fixText(text, key, SETTINGS, fetchImpl);
 }
 
 function fetchReturning(response: Response | Error): typeof fetch {
@@ -247,7 +246,7 @@ describe('fixText request limits', () => {
     expect(body.system).toEqual([
       {
         type: 'text',
-        text: buildSystemPrompt(DEFAULT_SETTINGS),
+        text: buildSystemPrompt(SETTINGS),
         cache_control: { type: 'ephemeral' },
       },
     ]);
@@ -375,89 +374,45 @@ describe('fixText confirm_correct reply', () => {
   });
 });
 
-describe('detected language', () => {
-  const AUTO: Settings = { language: 'auto', reasonLanguage: 'English', provider: 'anthropic' };
-  const SEGMENTS = [{ text: 'Ich bin müde.' }];
-
-  async function detect(language: unknown, settings = AUTO): ReturnType<typeof fixText> {
-    return fixText(
-      'Ich bin müde.',
-      'k',
-      settings,
-      fetchReturning(jsonResponse(toolUse({ language, segments: SEGMENTS }))),
-    );
-  }
-
-  it('asks for the language first and requires it in auto mode', async () => {
+describe('language', () => {
+  it('asks only for segments', async () => {
     const fetchMock = vi.fn(async () => Promise.resolve(jsonResponse(confirmReply())));
-    await fixText('a', 'k', AUTO, fetchMock);
-    const schema = sentRequest(fetchMock).body.tools[0]?.input_schema;
-    expect(Object.keys(schema?.properties ?? {})).toEqual(['language', 'segments']);
-    expect(schema?.required).toEqual(['language', 'segments']);
-  });
-
-  it('does not ask for it with a fixed language', async () => {
-    const fetchMock = vi.fn(async () => Promise.resolve(jsonResponse(confirmReply())));
-    await fixText(
-      'a',
-      'k',
-      { language: 'German', reasonLanguage: 'English', provider: 'anthropic' },
-      fetchMock,
-    );
+    await fix('a', 'k', fetchMock);
     const schema = sentRequest(fetchMock).body.tools[0]?.input_schema;
     expect(Object.keys(schema?.properties ?? {})).toEqual(['segments']);
     expect(schema?.required).toEqual(['segments']);
   });
 
-  it('returns the trimmed language', async () => {
-    const result = await detect(' German ');
-    expect(result.language).toBe('German');
-  });
-
-  it.each([
-    ['empty', ''],
-    ['blank', ' '],
-    ['a number', 5],
-    ['missing', undefined],
-    ['overlong', 'x'.repeat(41)],
-  ])('drops a language that is %s', async (_label, value) => {
-    expect(await detect(value)).not.toHaveProperty('language');
-  });
-
-  it('ignores a language reported in fixed-language mode', async () => {
-    const result = await detect('German', {
-      language: 'German',
-      reasonLanguage: 'English',
-      provider: 'anthropic',
-    });
-    expect(result).not.toHaveProperty('language');
-  });
-
-  it('reports none for confirm_correct', async () => {
-    const result = await fixText('a', 'k', AUTO, fetchReturning(jsonResponse(confirmReply())));
-    expect(result).toEqual({ fixed: 'a', segments: [] });
+  it('ignores a language the model reports anyway', async () => {
+    const segments = [{ text: 'Ich bin müde.' }];
+    const result = await fix(
+      'Ich bin müde.',
+      'k',
+      fetchReturning(jsonResponse(toolUse({ language: 'German', segments }))),
+    );
+    expect(result).toEqual({ fixed: 'Ich bin müde.', segments });
   });
 });
 
 describe('buildSystemPrompt', () => {
-  it('asks the model to detect the language in auto mode', () => {
+  it('names the text language and the reason language', () => {
     const prompt = buildSystemPrompt({
-      language: 'auto',
+      language: 'German',
       reasonLanguage: 'English',
       provider: 'anthropic',
     });
-    expect(prompt).toContain('Detect its language');
+    expect(prompt).toContain('German text');
     expect(prompt).toContain('written in English');
+    expect(prompt).not.toMatch(/detect/iu);
   });
 
-  it('names a fixed language and a same-language reason', () => {
+  it('names a same-language reason', () => {
     const prompt = buildSystemPrompt({
       language: 'Spanish',
       reasonLanguage: 'same',
       provider: 'anthropic',
     });
     expect(prompt).toContain('Spanish text');
-    expect(prompt).not.toContain('Detect its language');
     expect(prompt).toContain('the same language as the text');
   });
 

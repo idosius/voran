@@ -257,53 +257,5 @@
     "tags": ["he", "clean", "style"],
     "input": "סבבה, אני בדרך, תכף מגיע. תשמרו לי מקום!",
     "errors": []
-  },
-  {
-    "id": "mix-01",
-    "tags": ["mix", "errors"],
-    "input": "We met at the Bahnhof and he told me „Ich habe keine Zeit gehabt“, but he were clearly tired.",
-    "errors": [{ "wrong": "he were", "accept": ["he was"] }]
-  },
-  {
-    "id": "mix-02",
-    "tags": ["mix", "errors"],
-    "input": "The meeting is tomorrow, אנחנו נפגשים במשרד, and I will brings the slides.",
-    "errors": [{ "wrong": "will brings", "accept": ["will bring"] }]
-  },
-  {
-    "id": "mix-03",
-    "tags": ["mix", "errors"],
-    "input": "Das Meeting war gut. The client have approved the budget, und wir können anfangen.",
-    "errors": [{ "wrong": "client have", "accept": ["client has"] }]
-  },
-  {
-    "id": "mix-04",
-    "tags": ["mix", "errors"],
-    "input": "I told her the plan, והיא אמר שזה רעיון מצוין.",
-    "errors": [{ "wrong": "והיא אמר", "accept": ["והיא אמרה"] }]
-  },
-  {
-    "id": "mix-05",
-    "tags": ["mix", "errors"],
-    "input": "Kannst du mir die Datei schicken? I need it befor the call.",
-    "errors": [{ "wrong": "befor", "accept": ["before"] }]
-  },
-  {
-    "id": "mix-06",
-    "tags": ["mix", "errors"],
-    "input": "Wir haben das Projekt gestern abgeschlossen. The team did great work, und die Kunde ist zufrieden.",
-    "errors": [{ "wrong": "die Kunde ist", "accept": ["der Kunde ist", "die Kundin ist"] }]
-  },
-  {
-    "id": "mix-07",
-    "tags": ["mix", "clean"],
-    "input": "The workshop starts at nine. Bitte bringt eure Laptops mit, and don't forget the chargers.",
-    "errors": []
-  },
-  {
-    "id": "mix-08",
-    "tags": ["mix", "clean"],
-    "input": "Thanks for the invite! אני אגיע קצת אחרי שמונה, so start without me.",
-    "errors": []
   }
 ]

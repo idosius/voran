@@ -49,7 +49,7 @@ Voran opens its options page right after you install it. There you:
 1. **Pick a provider.** Anthropic is the default; OpenAI is the alternative.
 2. **Paste your API key** for that provider.
 3. **Grant access** if you see a **Grant access to api.anthropic.com** (or api.openai.com) button. Voran needs it to send your text for correction. If you remove this access later (Chrome: the extension's **Site access** setting; Firefox: `about:addons`), Voran asks for it again.
-4. **Choose languages (optional).** Set the language of the text you correct (default: auto-detect) and the language of the explanations (default: English).
+4. **Choose languages.** Set the language of the text you correct (required, no default) and the language of the explanations (default: English). Until the text language is set, Voran shows **No text language set.** with a button to open the options.
 
 Changes save automatically.
 
@@ -148,8 +148,7 @@ Make an HTML file with a `<textarea>`, an `<input>`, a `<div contenteditable>` a
 - [ ] Selection over 8000 characters: error, no request sent.
 - [ ] Selection inside an iframe works.
 - [ ] Options: typing "deu" or "日本" filters the language list; unknown text then leaving the field shows an error and saves nothing; changes save automatically and survive reloading the options page.
-- [ ] Auto-detect: German, French and Japanese text are each corrected in their own language. With language = Spanish and explanations = Same as text, Spanish text is corrected with Spanish reasons.
-- [ ] Detected language: with language = auto-detect, the dialog shows "Detected language: …" under the diff; with a fixed language, no such line appears.
+- [ ] Text language required: on a fresh profile the text language field is empty, outlined in red with "Choose the language of the text you correct." below it; clearing a set language shows the same error and keeps the old one. Correcting without a language shows "No text language set." with an **Open options** button. With language = Spanish and explanations = Same as text, Spanish text is corrected with Spanish reasons.
 - [ ] Arabic or Hebrew text renders right-to-left in the dialog.
 - [ ] Page dialogs: add a `<dialog>` holding a `<textarea>` to the test page and open it with `showModal()`. Correcting text in it works: the pill, the Voran dialog and the toast appear above the page dialog, and the Voran dialog takes clicks and keys.
 - [ ] Keyboard: Tab stays inside the Voran dialog. After Cancel, Esc or a click outside, focus returns to where it was.
@@ -179,8 +178,7 @@ tsconfig.node.json   strict config for build and tool configs
 - Your API key is stored unencrypted in `chrome.storage.local`.
 - Firefox removes a temporary add-on when it restarts. Firefox for Android has no context menus, so Voran doesn't work there.
 - You can check up to 8000 characters at a time.
-- If you set a fixed text language, text that is clearly in another language comes back unchanged. Use auto-detect to avoid this.
-- Auto-detect can guess wrong on very short or ambiguous text (a single word, closely related languages). The dialog shows which language it detected, so you can spot a wrong guess.
+- Voran corrects text only in the language you set. Text that is clearly in another language comes back unchanged, and text that mixes languages is not supported. Change the setting to correct another language.
 - About 45 languages are listed; more can be added in `src/languages.ts`.
 - Text inside a page's own shadow DOM can't be replaced in place; the fixed text is copied instead.
 - Read-only and disabled fields are never changed; the fixed text is copied instead.

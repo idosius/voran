@@ -51,6 +51,8 @@ async function open({
   return storage;
 }
 
+const MISSING = 'Choose the language of the text you correct.';
+
 function providerSelect(): HTMLElement {
   return screen.getByRole('combobox', { name: 'AI provider' });
 }
@@ -88,12 +90,26 @@ describe('attachOptions', () => {
     expect(reasonInput()).toHaveValue('English');
   });
 
-  it('shows the defaults when nothing is stored', async () => {
+  it('shows the defaults when nothing is stored, with the text language empty and required', async () => {
     await open();
 
-    expect(languageInput()).toHaveValue('Auto-detect');
+    expect(languageInput()).toHaveValue('');
+    expect(languageInput()).toBeRequired();
+    expect(languageInput()).toBeInvalid();
+    expect(languageInput()).toHaveAccessibleDescription(MISSING);
     expect(reasonInput()).toHaveValue('English');
+    expect(reasonInput()).toBeValid();
+    expect(reasonInput()).not.toBeRequired();
     expect(screen.getByLabelText('Anthropic API key')).toHaveValue('');
+  });
+
+  it('does not offer auto-detect', async () => {
+    const user = userEvent.setup();
+    await open();
+
+    await user.type(languageInput(), 'a');
+    expect(screen.getAllByRole('option').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('option', { name: /auto/iu })).not.toBeInTheDocument();
   });
 
   it('refuses markup that lacks a field', async () => {
@@ -137,7 +153,7 @@ describe('attachOptions', () => {
 
   it('shows the selected provider and its own key', async () => {
     const user = userEvent.setup();
-    const storage = await open({ stored: { apiKey: 'sk-ant-1' } });
+    const storage = await open({ stored: { apiKey: 'sk-ant-1', language: 'German' } });
 
     await user.selectOptions(providerSelect(), 'OpenAI');
     expect(screen.getByLabelText('OpenAI API key')).toHaveValue('');
@@ -165,7 +181,7 @@ describe('attachOptions', () => {
 
   it('saves a typed key, trimmed, together with the languages', async () => {
     const user = userEvent.setup();
-    const storage = await open();
+    const storage = await open({ stored: { language: 'German' } });
 
     await user.type(screen.getByLabelText('Anthropic API key'), '  sk-ant-1 ');
     await user.tab();
@@ -173,14 +189,78 @@ describe('attachOptions', () => {
     expect(storage.data).toEqual({
       provider: 'anthropic',
       apiKey: 'sk-ant-1',
-      language: 'auto',
+      language: 'German',
       reasonLanguage: 'English',
     });
   });
 
+  it('saves a key but flags the missing text language', async () => {
+    const user = userEvent.setup();
+    const storage = await open();
+
+    await user.type(screen.getByLabelText('Anthropic API key'), 'sk-ant-1');
+    await user.tab();
+    await waitFor(() => {
+      expect(storage.data).toEqual({
+        provider: 'anthropic',
+        apiKey: 'sk-ant-1',
+        reasonLanguage: 'English',
+      });
+    });
+    expect(languageInput()).toBeInvalid();
+    expect(languageInput()).toHaveAccessibleDescription(MISSING);
+    expect(screen.getByText(MISSING)).toBeVisible();
+  });
+
+  it('saves the explanation language while the text language is not chosen', async () => {
+    const user = userEvent.setup();
+    const storage = await open();
+
+    await user.clear(reasonInput());
+    await user.type(reasonInput(), 'German');
+    await user.tab();
+    await waitFor(() => {
+      expect(storage.data).toMatchObject({ reasonLanguage: 'German' });
+    });
+    expect(storage.data).not.toHaveProperty('language');
+    expect(reasonInput()).toBeValid();
+    expect(languageInput()).toHaveAccessibleDescription(MISSING);
+  });
+
+  it('refuses an emptied text language and keeps the stored one', async () => {
+    const user = userEvent.setup();
+    const storage = await open({ stored: { apiKey: 'sk-ant-1', language: 'German' } });
+    expect(languageInput()).toBeValid();
+    expect(languageInput()).toHaveAccessibleDescription('');
+
+    await user.clear(languageInput());
+    await user.tab();
+    await waitFor(() => {
+      expect(languageInput()).toHaveAccessibleDescription(MISSING);
+    });
+    expect(languageInput()).toBeInvalid();
+    expect(storage.data).toMatchObject({ language: 'German', apiKey: 'sk-ant-1' });
+  });
+
+  it('clears the error once a language is picked', async () => {
+    const user = userEvent.setup();
+    const storage = await open({ stored: { apiKey: 'sk-ant-1' } });
+    expect(languageInput()).toBeInvalid();
+
+    await user.type(languageInput(), 'German');
+    await user.tab();
+    await statusSays('Saved.');
+    expect(storage.data).toMatchObject({ language: 'German' });
+    expect(languageInput()).toBeValid();
+    expect(languageInput()).toHaveAccessibleDescription('');
+    expect(screen.queryByText(MISSING)).not.toBeInTheDocument();
+  });
+
   it('removes a cleared key', async () => {
     const user = userEvent.setup();
-    const storage = await open({ stored: { apiKey: 'sk-ant-1', apiKeyOpenai: 'sk-proj-2' } });
+    const storage = await open({
+      stored: { apiKey: 'sk-ant-1', apiKeyOpenai: 'sk-proj-2', language: 'German' },
+    });
 
     await user.clear(screen.getByLabelText('Anthropic API key'));
     await user.tab();
@@ -225,8 +305,20 @@ describe('attachOptions', () => {
     await user.clear(languageInput());
     await user.type(languageInput(), 'Klingon');
     await user.tab();
-    await statusSays('Pick a language from the list.');
+    await waitFor(() => {
+      expect(languageInput()).toHaveAccessibleDescription('Pick a language from the list.');
+    });
+    expect(languageInput()).toBeInvalid();
+    expect(languageInput()).toHaveValue('Klingon');
     expect(storage.data).toMatchObject({ language: 'German', provider: 'anthropic' });
+
+    await user.clear(reasonInput());
+    await user.type(reasonInput(), 'Elvish');
+    await user.tab();
+    await waitFor(() => {
+      expect(reasonInput()).toHaveAccessibleDescription('Pick a language from the list.');
+    });
+    expect(reasonInput()).toBeInvalid();
   });
 
   it('says so when saving fails', async () => {
@@ -263,7 +355,8 @@ describe('attachOptions', () => {
   it('keeps the page when the form is submitted', async () => {
     const submit = vi.fn<(event: Event) => void>();
     document.addEventListener('submit', submit);
-    await open();
+    // A valid form: the required text language is set.
+    await open({ stored: { language: 'German' } });
 
     const form = screen.getByRole('form', { name: 'Settings' });
     if (!(form instanceof HTMLFormElement)) {

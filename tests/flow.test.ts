@@ -193,23 +193,6 @@ describe('runCorrection', () => {
     expect(hosts()).toHaveLength(0);
   });
 
-  it('shows the detected language', async () => {
-    const user = userEvent.setup();
-    const result: FixResult = { ...corrected, language: 'German' };
-    const done = runCorrection(
-      document,
-      fakeDeps({ ok: true, result }),
-      'Ich bim müde.',
-      null,
-      null,
-    );
-    await vi.waitFor(() => {
-      expect(within(dialog()).getByText('Detected language: German')).toBeVisible();
-    });
-    await user.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
-    await done;
-  });
-
   it('leaves the text alone when the correction is cancelled', async () => {
     const user = userEvent.setup();
     const target = selectedTextarea();

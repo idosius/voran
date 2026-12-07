@@ -22,12 +22,7 @@ interface Entry {
 }
 
 function isFixResult(value: unknown): value is FixResult {
-  return (
-    isRecord(value) &&
-    typeof value['fixed'] === 'string' &&
-    isSegmentList(value['segments']) &&
-    (value['language'] === undefined || typeof value['language'] === 'string')
-  );
+  return isRecord(value) && typeof value['fixed'] === 'string' && isSegmentList(value['segments']);
 }
 
 function isEntry(value: unknown): value is Entry {
@@ -92,10 +87,7 @@ export function createFixCache(store: CacheStore, limit: number = DEFAULT_LIMIT)
     const result = await compute();
     const added: Entry[] = [{ key, result }];
     if (result.fixed !== text) {
-      const correct: FixResult =
-        result.language === undefined
-          ? { fixed: result.fixed, segments: [] }
-          : { fixed: result.fixed, segments: [], language: result.language };
+      const correct: FixResult = { fixed: result.fixed, segments: [] };
       added.push({ key: await cacheKey(result.fixed, settings), result: correct });
     }
     await save(added);

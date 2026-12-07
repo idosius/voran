@@ -71,6 +71,16 @@
         padding: 6px 8px;
         font: inherit;
       }
+      input[aria-invalid='true'] {
+        outline: 2px solid light-dark(#b42318, #ff8a80);
+        outline-offset: -1px;
+      }
+      .field-error {
+        margin: 4px 0 0;
+        font-size: 12.5px;
+        line-height: 1.4;
+        color: light-dark(#b42318, #ff8a80);
+      }
       .hint {
         margin: 6px 0 0;
         font-size: 12.5px;
@@ -103,12 +113,25 @@
       <p class="hint" id="providerHint">Selected text is sent to Anthropic for correction.</p>
       <label for="language">Language of the text you correct</label>
       <div class="combo">
-        <input id="language" autocomplete="off" spellcheck="false" />
+        <input
+          id="language"
+          autocomplete="off"
+          spellcheck="false"
+          required
+          aria-describedby="languageError"
+        />
       </div>
+      <p class="field-error" id="languageError" hidden></p>
       <label for="reasonLanguage">Language of the explanation tooltips</label>
       <div class="combo">
-        <input id="reasonLanguage" autocomplete="off" spellcheck="false" />
+        <input
+          id="reasonLanguage"
+          autocomplete="off"
+          spellcheck="false"
+          aria-describedby="reasonLanguageError"
+        />
       </div>
+      <p class="field-error" id="reasonLanguageError" hidden></p>
       <label for="apiKey" id="apiKeyLabel">Anthropic API key</label>
       <input id="apiKey" type="password" autocomplete="new-password" spellcheck="false" />
       <p class="hint">

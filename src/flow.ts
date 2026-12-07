@@ -64,14 +64,14 @@ export async function runCorrection(
     return;
   }
 
-  const { fixed, segments, language: detected } = response.result;
+  const { fixed, segments } = response.result;
   if (fixed === target.original) {
     showApproval(doc, statusSpot(doc, target, point));
     return;
   }
 
   const modal = createModal(doc);
-  modal.showResult(target.original, fixed, segments, detected);
+  modal.showResult(target.original, fixed, segments);
   if ((await modal.closed) !== 'apply') {
     return;
   }

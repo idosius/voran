@@ -1,6 +1,12 @@
 import { type Mock, vi } from 'vitest';
+import { DEFAULT_SETTINGS, type Settings } from '../src/languages';
 import optionsHtml from '../src/options.html?raw';
 import type { PermissionsApi } from '../src/permissions';
+
+/**
+Settings for tests that need a complete set: the defaults plus a text language, which has none.
+*/
+export const SETTINGS: Settings = { ...DEFAULT_SETTINGS, language: 'English' };
 
 /**
 Every mounted `<voran-root>` host. The host sits outside any role tree, so it is found by tag with a

@@ -7,14 +7,12 @@ export interface Language {
   readonly native: string;
 }
 
-export const AUTO_LANGUAGE = 'auto';
 export const SAME_LANGUAGE = 'same';
 
-export const AUTO_LABEL = 'Auto-detect';
 export const SAME_LABEL = 'Same as text';
 
 export interface Settings {
-  // `AUTO_LANGUAGE` or a language id.
+  // Language id of the text to correct.
   readonly language: string;
   // `SAME_LANGUAGE` or a language id.
   readonly reasonLanguage: string;
@@ -22,8 +20,12 @@ export interface Settings {
   readonly provider: ProviderId;
 }
 
-export const DEFAULT_SETTINGS: Settings = {
-  language: AUTO_LANGUAGE,
+/**
+Settings as stored. The text language has no default: it is undefined until the user picks one.
+*/
+export type StoredSettings = Omit<Settings, 'language'> & { readonly language: string | undefined };
+
+export const DEFAULT_SETTINGS: Omit<Settings, 'language'> = {
   reasonLanguage: 'English',
   provider: DEFAULT_PROVIDER,
 };
@@ -108,20 +110,22 @@ export function languageFromLabel(text: string): Language | undefined {
       });
 }
 
-function pick(value: unknown, special: string, fallback: string): string {
-  return typeof value === 'string' && (value === special || findLanguage(value) !== undefined)
-    ? value
-    : fallback;
+function knownLanguage(value: unknown): string | undefined {
+  return typeof value === 'string' ? findLanguage(value)?.id : undefined;
 }
 
 /**
-Validates stored values. Anything that is not a known language falls back to the default, so arbitrary stored text never reaches the prompt.
+Validates stored values, so arbitrary stored text never reaches the prompt. A text language that is not a known language is undefined: the user must pick one. Other settings fall back to their defaults.
 */
-export function normalizeSettings(raw: unknown): Settings {
+export function normalizeSettings(raw: unknown): StoredSettings {
   const record = isRecord(raw) ? raw : {};
+  const { reasonLanguage } = record;
   return {
-    language: pick(record['language'], AUTO_LANGUAGE, DEFAULT_SETTINGS.language),
-    reasonLanguage: pick(record['reasonLanguage'], SAME_LANGUAGE, DEFAULT_SETTINGS.reasonLanguage),
+    language: knownLanguage(record['language']),
+    reasonLanguage:
+      reasonLanguage === SAME_LANGUAGE
+        ? SAME_LANGUAGE
+        : (knownLanguage(reasonLanguage) ?? DEFAULT_SETTINGS.reasonLanguage),
     provider: isProviderId(record['provider']) ? record['provider'] : DEFAULT_SETTINGS.provider,
   };
 }

@@ -19,7 +19,8 @@ function handler(
 ): { handle: ReturnType<typeof createFixHandler>; fix: Fix } {
   const fix = options.fix ?? vi.fn<Fix>(async () => Promise.resolve(corrected));
   const handle = createFixHandler({
-    storage: memoryStorage(stored),
+    // A text language is required; tests that need it missing override it.
+    storage: memoryStorage({ language: 'English', ...stored }),
     permissions: options.permissions ?? fakePermissions(true).api,
     cache: createFixCache(memoryStorage()),
     fix,
@@ -48,6 +49,19 @@ describe('createFixHandler', () => {
       error: 'No OpenAI API key set.',
       needsOptions: true,
     });
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['unknown', 'Klingon'],
+  ])('asks for the options page when the text language is %s', async (_label, language) => {
+    const { handle, fix } = handler({ apiKey: 'sk-ant-1', language });
+    await expect(handle('Helo.')).resolves.toEqual({
+      ok: false,
+      error: 'No text language set.',
+      needsOptions: true,
+    });
+    expect(fix).not.toHaveBeenCalled();
   });
 
   it('corrects with the Anthropic key and the stored settings', async () => {
