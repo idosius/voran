@@ -45,7 +45,7 @@ Or load it into your own Firefox: open `about:debugging#/runtime/this-firefox`, 
 Voran opens its options page right after you install it. There you:
 
 1. **Pick the AI service** under **Use AI from**. Anthropic is the default; OpenAI is the alternative.
-2. **Paste your API key** for that service. The eye button shows the key so you can check it. **Test key** checks the key for free. It can't see whether your account still has credit.
+2. **Paste your API key** for that service. The eye button shows the key so you can check it. **Test key** checks, for free, that the key works and can use Voran's model. It can't see whether your account still has credit.
 3. **Allow access** if you see an **Allow access to api.anthropic.com** (or api.openai.com) button. Voran needs it to send your text for correction. If you remove it later, Voran asks again.
 4. **Choose languages.** Set **Language you write in** (required, no default) and **Language for explanations** (default: English). Until the text language is set, Voran shows **No text language set.** with a button to open the options.
 
@@ -102,6 +102,8 @@ Where to debug:
 
 ESLint runs with `--max-warnings 0`. `innerHTML`, `outerHTML` and `insertAdjacentHTML` are errors.
 
+For the browser check and the manual checklist, see [TESTING.md](TESTING.md).
+
 For how the Firefox manifest is built, see [CONTRIBUTING.md](CONTRIBUTING.md#firefox-manifest).
 
 ## Limitations
@@ -109,6 +111,8 @@ For how the Firefox manifest is built, see [CONTRIBUTING.md](CONTRIBUTING.md#fir
 - Firefox for Android has no context menus, so Voran doesn't work there.
 - You can check up to 8000 characters at a time.
 - Supports 29 languages that use the Latin alphabet (see `src/languages.ts`).
+- Voran checks text in the language you set. To check another language, change the setting. Text that mixes languages isn't supported.
+- Text inside a page's own shadow DOM can't be replaced in place; the fixed text is copied instead.
 - Read-only and disabled fields are never changed; the fixed text is copied instead.
 - A correction gives up after 60 seconds.
 
