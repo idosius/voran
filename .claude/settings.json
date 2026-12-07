@@ -21,10 +21,29 @@
   "sandbox": {
     "enabled": true,
     "network": {
-      "allowedDomains": ["registry.npmjs.org"]
+      "allowedDomains": [
+        "registry.npmjs.org",
+        "cdn.playwright.dev",
+        "playwright.download.prss.microsoft.com"
+      ]
+    },
+    "filesystem": {
+      "allowWrite": ["~/.npm", "~/Library/Caches/ms-playwright"],
+      "denyWrite": [".github/workflows"]
     }
   },
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-git-push.sh"
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write",

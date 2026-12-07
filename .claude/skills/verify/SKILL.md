@@ -18,6 +18,8 @@ cp .claude/skills/verify/drive.mjs "$D"/ && mkdir -p "$D/shots"
 
 `drive.mjs` is a working end-to-end script; edit its steps to reach the code under change.
 
+Sandbox: the project sandbox allows the npm registry, Playwright's browser download hosts and their caches (`~/.npm`, `~/Library/Caches/ms-playwright`), so setup runs sandboxed. Chromium cannot start inside the macOS sandbox (Mach lookups and its socket directory are denied): run the `node drive.mjs` step with the sandbox disabled.
+
 ## How it works / gotchas
 
 - `chromium.launchPersistentContext(tmpDir, { channel: 'chromium', headless: true, args: ['--disable-extensions-except=<dist>', '--load-extension=<dist>'] })`. The extension id is the host of the service worker URL (`ctx.serviceWorkers()[0]` or `ctx.waitForEvent('serviceworker')`).

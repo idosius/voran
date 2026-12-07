@@ -15,7 +15,7 @@ node eval/run.mjs --fake perfect    # free eval self-check (must fail)
 ANTHROPIC_API_KEY=... node eval/run.mjs --label NAME  # eval vs eval/results/baseline.json; --provider openai needs OPENAI_API_KEY too (judge stays Claude)
 ```
 
-Node >= 22 (pinned in `mise.toml` and `packageManager`: `mise install`, then `npm ci`). After rebuild, reload the extension (`chrome://extensions` / `about:debugging`) and the tab. Commits: Conventional Commits (`type(scope)!: subject`).
+Node: users need >= 22 (`engines`); development and CI use Node 26.5.0 from `mise.toml`, and CI also runs on Node 22. npm ^11.17 is enforced by `devEngines` (`EBADDEVENGINES` otherwise). Setup: `mise install`, then `npm ci`. In the Claude Code sandbox, `npm ci` fails with `EPERM` on `.idea` files inside `node_modules`: run it with the sandbox disabled. After rebuild, reload the extension (`chrome://extensions` / `about:debugging`) and the tab. Commits: Conventional Commits (`type(scope)!: subject`).
 
 ## Architecture
 
@@ -43,10 +43,10 @@ Flow: menu click (`background.ts`) -> `voran:start` to the clicked frame (inject
 ## Boundaries (never without an explicit request)
 
 - No publishing: never upload to the Chrome Web Store or addons.mozilla.org, never create tags or GitHub releases.
-- No pushes to `main`, no force-push, no changes to GitHub settings, secrets or branch protection.
+- No pushes to `main`, no force-push, no branch deletion, no changes to GitHub settings, secrets or branch protection. `.claude/hooks/guard-git-push.sh` (PreToolUse) blocks these pushes.
 - Secrets: never read, print or commit `.env*`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or any API key. Tests mock `fetch`; never call the live Anthropic/OpenAI APIs from tests.
 - Paid API calls: `node eval/run.mjs` without `--fake` spends real money on live APIs; run it only when asked.
-- Oracle: never weaken tests to get green (no `.skip`/`.only`, deleted tests, lowered coverage thresholds, relaxed ESLint/tsconfig rules). `.github/workflows/` is deny-listed for agents; CI's `oracle-guard` job fails PRs that touch these without the `oracle-change` label.
+- Oracle: never weaken tests to get green (no `.skip`/`.only`, deleted tests, lowered coverage thresholds, relaxed ESLint/tsconfig rules). `.github/workflows/` is write-protected for agents (file tools and sandboxed Bash); CI's `oracle-guard` job fails PRs that touch these without the `oracle-change` label.
 
 ## Parallel agents
 
@@ -54,4 +54,4 @@ One checkout per agent: `claude --worktree <name>` or `git worktree add ../voran
 
 ## Pull requests
 
-CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm run check`, `npm run build`, `npm run lint:firefox` on every PR. Fill in `.github/pull_request_template.md` with the exact commands run and their results.
+CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm run check`, `npm run build`, `npm run lint:firefox` on every PR, on Node 26.5.0 and Node 22. Fill in `.github/pull_request_template.md` with the exact commands run and their results.
