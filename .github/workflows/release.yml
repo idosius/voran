@@ -17,14 +17,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  version:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      new: ${{ steps.version.outputs.new }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
       - name: Check for a new version
         id: version
         run: |
@@ -37,35 +36,35 @@ jobs:
             echo "new=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - if: steps.version.outputs.new == 'true'
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-      - if: steps.version.outputs.new == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+  release:
+    needs: version
+    if: needs.version.outputs.new == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm
           key: npm-${{ hashFiles('package-lock.json') }}
-      - if: steps.version.outputs.new == 'true'
-        run: npm ci
-      - if: steps.version.outputs.new == 'true'
-        run: npm run check
-      - if: steps.version.outputs.new == 'true'
-        run: npm run build:release
-      - if: steps.version.outputs.new == 'true'
-        run: npm run lint:firefox
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build:release
+      - run: npm run lint:firefox
 
       - name: Package Chrome build and source
-        if: steps.version.outputs.new == 'true'
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p artifacts
           npx web-ext build --source-dir dist/chrome --artifacts-dir artifacts --filename "voran-chrome-$VERSION.zip"
           git archive --format zip -o "artifacts/voran-source-$VERSION.zip" HEAD
 
       - name: Sign Firefox add-on (AMO unlisted)
-        if: steps.version.outputs.new == 'true'
         env:
-          VERSION: ${{ steps.version.outputs.version }}
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
         run: |
@@ -78,9 +77,6 @@ jobs:
           mv "$xpi" "artifacts/voran-firefox-$VERSION.xpi"
 
       - name: Write Firefox update manifest
-        if: steps.version.outputs.new == 'true'
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
         run: |
           node -e '
             const { VERSION, GITHUB_REPOSITORY } = process.env;
@@ -90,9 +86,7 @@ jobs:
           '
 
       - name: Create tag and release
-        if: steps.version.outputs.new == 'true'
         env:
-          VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "v$VERSION" artifacts/* --target "$GITHUB_SHA" \
