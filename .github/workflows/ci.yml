@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: jdx/mise-action@v3
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ hashFiles('package-lock.json') }}
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - run: npm run lint:firefox
+
+  # Oldest supported Node (package.json engines). Node 22 ships npm 10, which devEngines rejects.
+  check-node-22:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install --global npm@^11.17.0
+      - uses: actions/checkout@v5
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+
+  # Protects the test oracle: a pull request may not delete test files, add .only/.skip/.todo,
+  # or change CI, coverage, lint or agent-permission config unless a human adds the
+  # `oracle-change` label.
+  oracle-guard:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Check for weakened tests or CI
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          ALLOWED: ${{ contains(github.event.pull_request.labels.*.name, 'oracle-change') }}
+        run: |
+          failed=0
+          deleted=$(git diff --name-only --diff-filter=D "$BASE"...HEAD -- tests)
+          if [ -n "$deleted" ]; then
+            printf 'Deleted test files:\n%s\n' "$deleted"; failed=1
+          fi
+          focused=$(git diff -U0 "$BASE"...HEAD -- tests src | grep -E '^\+.*\b(it|test|describe)\.(only|skip|todo)\(' || true)
+          if [ -n "$focused" ]; then
+            printf 'Added .only/.skip/.todo:\n%s\n' "$focused"; failed=1
+          fi
+          guarded=$(git diff --name-only "$BASE"...HEAD -- .github/workflows vitest.config.ts eslint.config.js tsconfig.json tsconfig.node.json .claude/settings.json)
+          if [ -n "$guarded" ]; then
+            printf 'Changed CI, test, lint or agent config:\n%s\n' "$guarded"; failed=1
+          fi
+          if [ "$failed" = 1 ] && [ "$ALLOWED" != true ]; then
+            echo "Add the 'oracle-change' label if this change is intended."
+            exit 1
+          fi
