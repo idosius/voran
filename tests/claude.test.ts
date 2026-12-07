@@ -137,6 +137,78 @@ describe(fixText, () => {
     expect(result.fixed).toBe('und Tee X oder Kaffee');
   });
 
+  it('anchors a correction on a whole word when the model dropped text before it', async () => {
+    const change = { original: 'is', fixed: 'are', reason: 'agreement' };
+    const segments = [
+      { text: 'The filters was hard to discover, and times on mobile ' },
+      change,
+      { text: ' slow.' },
+    ];
+    const result = await fix(
+      'The filters was hard to discover, and load times on mobile is slow.',
+      'k',
+      fetchReturning(jsonResponse(toolUse({ segments }))),
+    );
+
+    expect(result.fixed).toBe(
+      'The filters was hard to discover, and load times on mobile are slow.',
+    );
+  });
+
+  it('picks the whole-word match closest to where the model put the correction', async () => {
+    const change = { original: 'is', fixed: 'are', reason: 'agreement' };
+    const segments = [{ text: 'It is here and they ' }, change, { text: ' there.' }];
+    const result = await fix(
+      'It is here and the cats is there.',
+      'k',
+      fetchReturning(jsonResponse(toolUse({ segments }))),
+    );
+
+    expect(result.fixed).toBe('It is here and the cats are there.');
+  });
+
+  it('drops a correction that only occurs inside other words', async () => {
+    const ghost = { original: 'is', fixed: 'are', reason: 'agreement' };
+    const change = { original: 'slw', fixed: 'slow', reason: 'spelling' };
+    const result = await fix(
+      'This discovery slw.',
+      'k',
+      fetchReturning(
+        jsonResponse(toolUse({ segments: [{ text: 'Th ' }, ghost, { text: ' ' }, change] })),
+      ),
+    );
+
+    expect(result.fixed).toBe('This discovery slow.');
+  });
+
+  it('errors when the only correction occurs only inside other words', async () => {
+    const ghost = { original: 'is', fixed: 'are', reason: 'agreement' };
+
+    await expect(
+      fix(
+        'This discovery.',
+        'k',
+        fetchReturning(jsonResponse(toolUse({ segments: [{ text: 'Xyz ' }, ghost] }))),
+      ),
+    ).rejects.toThrow(/Unexpected response/u);
+  });
+
+  it('checks word boundaries only on the word ends of an original with punctuation', async () => {
+    const comma = { original: ', and', fixed: ' and', reason: 'no comma' };
+    const dot = { original: 'end.', fixed: 'end!', reason: 'emphasis' };
+    const result = await fix(
+      'Tea, andes, and the end.Weekend.',
+      'k',
+      fetchReturning(
+        jsonResponse(
+          toolUse({ segments: [{ text: 'T' }, comma, { text: ' th ' }, dot, { text: 'W' }] }),
+        ),
+      ),
+    );
+
+    expect(result.fixed).toBe('Tea, andes and the end!Weekend.');
+  });
+
   it('errors instead of reporting "correct" when no correction can be placed', async () => {
     const ghost = { original: 'xyz', fixed: 'abc', reason: 'nope' };
 

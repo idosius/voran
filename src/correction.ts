@@ -210,8 +210,8 @@ function interpret(reply: Reply, original: string): Outcome {
 Places each correction on the real input. Unchanged pieces are taken from the input itself, not from
 the model's echo, so a model that re-typed text slightly differently (whitespace, quotes) cannot
 break the segments or alter text it did not correct. A correction is anchored where the model's
-running position says it is, else at the next occurrence of its `original`; one that cannot be
-found is dropped. An insertion has no text to anchor on, so it is checked against the tail of the
+running position says it is, else at the whole-word occurrence of its `original` closest to that
+position; one that cannot be found is dropped. An insertion has no text to anchor on, so it is checked against the tail of the
 unchanged text before it. Returns undefined when corrections were reported but none could be placed.
 */
 function fromSegments(segments: readonly Segment[], original: string): FixResult | undefined {
@@ -239,7 +239,7 @@ function fromSegments(segments: readonly Segment[], original: string): FixResult
         ? locateInsertion(original, start, cursor, before)
         : original.startsWith(segment.original, start)
           ? start
-          : original.indexOf(segment.original, cursor);
+          : locateWord(original, segment.original, start, cursor);
     expected += segment.original.length;
     before = '';
     if (position === -1) {
@@ -260,6 +260,35 @@ function fromSegments(segments: readonly Segment[], original: string): FixResult
   }
   const fixed = aligned.map((part) => (isChangedSegment(part) ? part.fixed : part.text)).join('');
   return { fixed, segments: aligned };
+}
+
+const WORD_START = /^[\p{L}\p{N}]/u;
+const WORD_END = /[\p{L}\p{N}]$/u;
+
+/**
+Where a correction goes when it is not at `start`: the occurrence of `needle` at or after `cursor`
+closest to `start` that does not split a word. A `needle` that starts (ends) with a letter or digit
+must not have one right before (after) it. -1 when there is no such occurrence.
+*/
+function locateWord(original: string, needle: string, start: number, cursor: number): number {
+  const checkBefore = WORD_START.test(needle);
+  const checkAfter = WORD_END.test(needle);
+  let best = -1;
+  let found = original.indexOf(needle, cursor);
+  while (found !== -1) {
+    const end = found + needle.length;
+    const splitsBefore = checkBefore && WORD_END.test(original.slice(0, found));
+    const splitsAfter = checkAfter && WORD_START.test(original.slice(end));
+    if (
+      !splitsBefore &&
+      !splitsAfter &&
+      (best === -1 || Math.abs(found - start) < Math.abs(best - start))
+    ) {
+      best = found;
+    }
+    found = original.indexOf(needle, found + 1);
+  }
+  return best;
 }
 
 const CONTEXT_CHARS = 12;
