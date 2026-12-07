@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Voran: Chrome + Firefox extension (Manifest V3, TypeScript, no framework, one source). Select text, right-click **Fix text with Voran**, Claude or OpenAI (chosen in options, models in `MODELS`, `constants.ts`) returns a correction shown as an inline word diff; apply (button/Enter) replaces the selection, Cancel/Esc/click outside discards. Usage, manual test checklist, known limitations: `README.md`.
+Voran: Chrome + Firefox extension (Manifest V3, TypeScript, no framework, one source). Select text, right-click **Fix text with Voran**, Claude or OpenAI (chosen in options, models in `MODELS`, `constants.ts`) returns a correction shown as an inline word diff; apply (button/Enter) replaces the selection, Cancel/Esc/click outside discards. Usage and known limitations: `README.md`.
 
 ## Commands
 

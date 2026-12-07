@@ -22,3 +22,9 @@ Add this line to the description of your pull request to confirm:
 - Run `npm run check` (typecheck, lint, format check and tests) and make sure it passes.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for commit messages, for example `fix(replace): keep undo stack in contenteditable`.
 - Follow the conventions in [AGENTS.md](AGENTS.md), including the Testing Library rules for tests.
+
+## Firefox manifest
+
+There is only one `manifest.json`. `build.mjs` derives the Firefox version from it: the background script runs as an event page (`background.scripts`), `minimum_chrome_version` is dropped, and `browser_specific_settings.gecko` adds the add-on ID `voran@voran` and the minimum Firefox version.
+
+The Firefox manifest also has `gecko_android` with a minimum of 142, the first Firefox for Android version that supports `data_collection_permissions`. It's there only so `npm run lint:firefox` passes without warnings. Voran doesn't run on Android (Firefox for Android has no context menus), and desktop Firefox ESR 140 stays the minimum.
