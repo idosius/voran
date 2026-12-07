@@ -95,7 +95,9 @@ describe(fixText, () => {
     const result = await fix(
       'Ich weiß dass es geht',
       'k',
-      fetchReturning(jsonResponse(toolUse({ segments: [{ text: 'Ich weiß' }, insert, ghost] }))),
+      fetchReturning(
+        jsonResponse(toolUse({ segments: [{ text: 'Ich weiß' }, insert, { text: ' ' }, ghost] })),
+      ),
     );
 
     expect(result).toStrictEqual({
@@ -193,20 +195,20 @@ describe(fixText, () => {
     ).rejects.toThrow(/Unexpected response/u);
   });
 
-  it('checks word boundaries only on the word ends of an original with punctuation', async () => {
+  it('drops a correction whose words the alignment pairs with different places', async () => {
     const comma = { original: ', and', fixed: ' and', reason: 'no comma' };
     const dot = { original: 'end.', fixed: 'end!', reason: 'emphasis' };
     const result = await fix(
-      'Tea, andes, and the end.Weekend.',
+      'Tea, andes, and the end. Weekend.',
       'k',
       fetchReturning(
         jsonResponse(
-          toolUse({ segments: [{ text: 'T' }, comma, { text: ' th ' }, dot, { text: 'W' }] }),
+          toolUse({ segments: [{ text: 'T' }, comma, { text: ' th ' }, dot, { text: ' W' }] }),
         ),
       ),
     );
 
-    expect(result.fixed).toBe('Tea, andes and the end!Weekend.');
+    expect(result.fixed).toBe('Tea, andes, and the end! Weekend.');
   });
 
   it('anchors by the preceding text when the model added text before a correction', async () => {
@@ -221,18 +223,17 @@ describe(fixText, () => {
     expect(result.fixed).toBe('Cat was big and dog is big.');
   });
 
-  it('does not take a match at the predicted position that splits a word', async () => {
-    const ghost = { original: 'is', fixed: 'are', reason: 'agreement' };
-    const change = { original: 'slw', fixed: 'slow', reason: 'spelling' };
+  it('places a correction inside a word when the echo matches the input there', async () => {
+    const change = { original: 't', fixed: 'en', reason: 'verb agreement' };
     const result = await fix(
-      'This discovery slw.',
+      'Die Kinder spielt.',
       'k',
       fetchReturning(
-        jsonResponse(toolUse({ segments: [{ text: 'Th' }, ghost, { text: ' ' }, change] })),
+        jsonResponse(toolUse({ segments: [{ text: 'Die Kinder spiel' }, change, { text: '.' }] })),
       ),
     );
 
-    expect(result.fixed).toBe('This discovery slow.');
+    expect(result.fixed).toBe('Die Kinder spielen.');
   });
 
   it('treats a combining accent as part of the word', async () => {

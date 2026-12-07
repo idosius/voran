@@ -1,7 +1,9 @@
 import { anthropicAdapter } from './claude';
+import { type TokenMatch, alignTokens } from './diff';
 import { MAX_INPUT_CHARS, REQUEST_TIMEOUT_MS } from './constants';
 import { SAME_LANGUAGE, type Settings } from './languages';
 import {
+  type ChangedSegment,
   type FixResult,
   type Segment,
   changedSegmentSchema,
@@ -207,41 +209,39 @@ function interpret(reply: Reply, original: string): Outcome {
 }
 
 /**
-Places each correction on the real input. Unchanged pieces are taken from the input itself, not from
-the model's echo, so a model that re-typed text slightly differently (whitespace, quotes) cannot
-break the segments or alter text it did not correct. A correction is anchored where the model's
-running position says it is, else at another whole-word occurrence of its `original` (see
-`locateWord`); one that cannot be found is dropped. An insertion has no text to anchor on, so it is
-checked against the tail of the unchanged text before it. Returns undefined when corrections were
-reported but none could be placed.
+Places each correction on the real input. The model's echo (unchanged pieces plus each correction's
+`original`) is aligned word by word onto the input, so text the model dropped, added or re-typed
+(whitespace, quotes) anywhere cannot shift a correction onto the wrong spot. Unchanged pieces are
+taken from the input itself, never from the echo. A correction whose `original` does not line up
+as one piece with the same text in the input is dropped. Returns undefined when
+corrections were reported but none could be placed.
 */
 function fromSegments(segments: readonly Segment[], original: string): FixResult | undefined {
+  const echo = segments
+    .map((part) => (isChangedSegment(part) ? part.original : part.text))
+    .join('');
+  const matches = alignTokens(
+    echo,
+    original,
+    (fromToken, toToken) => normalizeEcho(fromToken) === normalizeEcho(toToken),
+  );
   const aligned: Segment[] = [];
   let cursor = 0;
-  let expected = 0;
-  let before = '';
+  let offset = 0;
   let reported = 0;
   for (const segment of segments) {
     if (!isChangedSegment(segment)) {
-      expected += segment.text.length;
-      before = segment.text;
+      offset += segment.text.length;
       continue;
     }
+    const position = locate(matches, original, segment, offset);
+    offset += segment.original.length;
     if (segment.original === segment.fixed) {
       // Not a correction.
-      expected += segment.original.length;
-      before = '';
       continue;
     }
     reported += 1;
-    const start = Math.max(expected, cursor);
-    const position =
-      segment.original === ''
-        ? locateInsertion(original, start, cursor, before)
-        : locateWord(original, segment.original, start, cursor, before);
-    expected += segment.original.length;
-    before = '';
-    if (position === -1) {
+    if (position < cursor) {
       continue;
     }
     if (position > cursor) {
@@ -249,7 +249,6 @@ function fromSegments(segments: readonly Segment[], original: string): FixResult
     }
     aligned.push(segment);
     cursor = position + segment.original.length;
-    expected = cursor;
   }
   if (reported > 0 && aligned.every((part) => !isChangedSegment(part))) {
     return undefined;
@@ -261,118 +260,43 @@ function fromSegments(segments: readonly Segment[], original: string): FixResult
   return { fixed, segments: aligned };
 }
 
-// Letters, digits and combining marks (an accent typed as its own character) belong to a word.
-const WORD_AT_START = /^[\p{L}\p{M}\p{N}]/u;
-const WORD_AT_END = /[\p{L}\p{M}\p{N}]$/u;
-// One character is at most two UTF-16 code units.
-const CHAR_UNITS = 2;
-const CONTEXT_CHARS = 12;
-
 /**
-Every index at or after `cursor` where `needle` occurs in `original`.
+The input offset of echo offset `offset`, inside or at an edge of a matched token. `edge` says which
+token wins at a boundary: the one ending there (an insertion follows the word before it) or the one
+starting there (a correction starts with its word). -1 when no matched token covers it.
 */
-function occurrences(original: string, needle: string, cursor: number): number[] {
-  const found: number[] = [];
-  let index = original.indexOf(needle, cursor);
-  while (index !== -1) {
-    found.push(index);
-    index = original.indexOf(needle, index + 1);
-  }
-  return found;
-}
-
-/**
-The occurrences of `needle` that do not split a word: a `needle` that starts (ends) with a letter,
-digit or mark must not have one right before (after) it.
-*/
-function wholeWordOccurrences(original: string, needle: string, cursor: number): number[] {
-  const checkBefore = WORD_AT_START.test(needle);
-  const checkAfter = WORD_AT_END.test(needle);
-  return occurrences(original, needle, cursor).filter((found) => {
-    const end = found + needle.length;
-    const splitsBefore =
-      checkBefore && WORD_AT_END.test(original.slice(Math.max(0, found - CHAR_UNITS), found));
-    const splitsAfter = checkAfter && WORD_AT_START.test(original.slice(end, end + CHAR_UNITS));
-    return !splitsBefore && !splitsAfter;
+function mapOffset(matches: readonly TokenMatch[], offset: number, edge: 'end' | 'start'): number {
+  const match = matches.find((candidate) => {
+    return edge === 'end'
+      ? candidate.fromStart < offset && offset <= candidate.fromEnd
+      : candidate.fromStart <= offset && offset < candidate.fromEnd;
   });
+  return match === undefined ? -1 : Math.min(match.toStart + offset - match.fromStart, match.toEnd);
 }
 
 /**
-How many characters at the end of `first` and `second` are the same.
+Where a correction that starts at echo offset `offset` goes in the input; -1 when it cannot be placed.
+An insertion goes after the word before it, or before the word after it at the very start.
 */
-function sharedSuffixLength(first: string, second: string): number {
-  let length = 0;
-  while (
-    length < Math.min(first.length, second.length) &&
-    first.at(-1 - length) === second.at(-1 - length)
-  ) {
-    length += 1;
-  }
-  return length;
-}
-
-/**
-The candidate whose input before it best matches the tail of the unchanged text the model put before
-the correction, then the one closest to `start`. -1 when there is no candidate.
-*/
-function bestCandidate(
+function locate(
+  matches: readonly TokenMatch[],
   original: string,
-  candidates: readonly number[],
-  start: number,
-  context: string,
+  segment: ChangedSegment,
+  offset: number,
 ): number {
-  let best = -1;
-  let bestScore = -1;
-  for (const position of candidates) {
-    const score = sharedSuffixLength(
-      context,
-      original.slice(Math.max(0, position - context.length), position),
-    );
-    const closer = Math.abs(position - start) < Math.abs(best - start);
-    if (score < bestScore || (score === bestScore && !closer)) {
-      continue;
-    }
-    best = position;
-    bestScore = score;
+  if (segment.original === '') {
+    const position = mapOffset(matches, offset, 'end');
+    return position === -1 ? mapOffset(matches, offset, 'start') : position;
   }
-  return best;
-}
-
-/**
-Where a correction goes: at `start` if `needle` is there as a whole word, else at the whole-word
-occurrence after `cursor` whose preceding input best matches the model's preceding text, the closest
-to `start` on a tie. The model's position drifts both ways (it may drop or add unchanged text), so
-the preceding text decides first. -1 when `needle` occurs only inside other words or not at all.
-*/
-function locateWord(
-  original: string,
-  needle: string,
-  start: number,
-  cursor: number,
-  before: string,
-): number {
-  const candidates = wholeWordOccurrences(original, needle, cursor);
-  return candidates.includes(start)
-    ? start
-    : bestCandidate(original, candidates, start, before.slice(-CONTEXT_CHARS));
-}
-
-/**
-Where an insertion goes: at `start` if the input there really follows the unchanged text the model
-put before it, else after the occurrence of that text closest to `start`. -1 when the context is
-nowhere to be found.
-*/
-function locateInsertion(original: string, start: number, cursor: number, before: string): number {
-  const context = before.slice(-CONTEXT_CHARS);
-  const position = Math.min(start, original.length);
-  if (
-    context === '' ||
-    original.slice(Math.max(0, position - context.length), position) === context
-  ) {
-    return position;
-  }
-  const ends = occurrences(original, context, cursor).map((found) => found + context.length);
-  return bestCandidate(original, ends, position, '');
+  // Both ends must line up: with repeated words the alignment can pair its first and last word
+  // with different places.
+  const position = mapOffset(matches, offset, 'start');
+  const end = mapOffset(matches, offset + segment.original.length, 'end');
+  return position !== -1 &&
+    end === position + segment.original.length &&
+    original.startsWith(segment.original, position)
+    ? position
+    : -1;
 }
 
 /**

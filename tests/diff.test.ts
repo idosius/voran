@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { type DiffSegment, inlineDiff } from '../src/diff';
+import { type DiffSegment, alignTokens, inlineDiff } from '../src/diff';
+
+function exact(fromToken: string, toToken: string): boolean {
+  return fromToken === toToken;
+}
+
+function blank(fromToken: string, toToken: string): boolean {
+  return fromToken.trim() === toToken.trim();
+}
 
 function rebuild(segments: readonly DiffSegment[], skip: 'add' | 'remove'): string {
   return segments
@@ -72,5 +80,27 @@ describe('inlineDiff with accented letters', () => {
       { kind: 'remove', text: removed },
       { kind: 'add', text: added },
     ]);
+  });
+});
+
+describe(alignTokens, () => {
+  it('pairs the shared words of both texts with their character ranges', () => {
+    expect(alignTokens('a b', 'x a b', exact)).toStrictEqual([
+      { fromStart: 0, fromEnd: 1, toStart: 2, toEnd: 3 },
+      { fromStart: 1, fromEnd: 2, toStart: 3, toEnd: 4 },
+      { fromStart: 2, fromEnd: 3, toStart: 4, toEnd: 5 },
+    ]);
+  });
+
+  it('skips words only one text has and lets the comparator decide equality', () => {
+    expect(alignTokens('a  b c', 'a b', blank)).toStrictEqual([
+      { fromStart: 0, fromEnd: 1, toStart: 0, toEnd: 1 },
+      { fromStart: 1, fromEnd: 3, toStart: 1, toEnd: 2 },
+      { fromStart: 3, fromEnd: 4, toStart: 2, toEnd: 3 },
+    ]);
+  });
+
+  it('finds nothing to pair in unrelated texts', () => {
+    expect(alignTokens('abc', 'xyz', exact)).toStrictEqual([]);
   });
 });
