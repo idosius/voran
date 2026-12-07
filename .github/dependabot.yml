@@ -8,8 +8,13 @@ updates:
       default-days: 7
     open-pull-requests-limit: 5
     groups:
-      minor-and-patch:
-        update-types: [minor, patch]
+      minor:
+        update-types: [minor]
+      patch:
+        update-types: [patch]
+      security:
+        applies-to: security-updates
+        patterns: ['*']
   - package-ecosystem: github-actions
     directory: /
     schedule:
