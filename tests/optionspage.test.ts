@@ -1,7 +1,13 @@
-import { screen, waitFor } from '@testing-library/dom';
+import { screen, waitFor, within } from '@testing-library/dom';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { type OptionsPermissions, type OptionsStorage, attachOptions } from '../src/optionspage';
+import type { KeyCheck } from '../src/keycheck';
+import {
+  type OptionsDeps,
+  type OptionsPermissions,
+  type OptionsStorage,
+  attachOptions,
+} from '../src/optionspage';
 import { type MemoryStorage, memoryStorage, mountOptionsPage } from './helpers';
 
 interface FakePermissions extends OptionsPermissions {
@@ -42,33 +48,46 @@ function fakePermissions(granted: boolean): FakePermissions {
 async function open({
   stored = {},
   permissions = fakePermissions(true),
+  checkKey,
 }: {
   stored?: Record<string, unknown>;
   permissions?: OptionsPermissions;
+  checkKey?: OptionsDeps['checkKey'];
 } = {}): Promise<MemoryStorage> {
   const storage = memoryStorage(stored);
-  await attachOptions(document, { storage, permissions });
+  await attachOptions(document, {
+    storage,
+    permissions,
+    ...(checkKey !== undefined && { checkKey }),
+  });
   return storage;
 }
 
-const MISSING = 'Choose the language of the text you correct.';
+const MISSING = 'Choose the language you write in.';
+const UNKNOWN = 'Pick a language from the list.';
+const LANGUAGE_HINT = 'Voran corrects text in this language.';
+const REASON_HINT = 'Voran explains each change in this language.';
 
 function providerSelect(): HTMLElement {
-  return screen.getByRole('combobox', { name: 'AI provider' });
+  return screen.getByRole('combobox', { name: 'Use AI from' });
 }
 
 function languageInput(): HTMLElement {
-  return screen.getByRole('combobox', { name: 'Language of the text you correct' });
+  return screen.getByRole('combobox', { name: 'Language you write in' });
 }
 
 function reasonInput(): HTMLElement {
-  return screen.getByRole('combobox', { name: 'Language of the explanation tooltips' });
+  return screen.getByRole('combobox', { name: 'Language for explanations' });
 }
 
-async function statusSays(text: string): Promise<void> {
+async function alertSays(text: string): Promise<void> {
   await waitFor(() => {
-    expect(screen.getByRole('status')).toHaveTextContent(text);
+    expect(screen.getByRole('alert')).toHaveTextContent(text);
   });
+}
+
+function expectNoAlert(): void {
+  expect(screen.getByRole('alert')).toBeEmptyDOMElement();
 }
 
 beforeEach(() => {
@@ -80,9 +99,9 @@ describe('attachOptions', () => {
     await open({ stored: { apiKey: 'sk-ant-1', language: 'German', reasonLanguage: 'English' } });
 
     expect(providerSelect()).toHaveValue('anthropic');
-    expect(screen.getByLabelText('Anthropic API key')).toHaveValue('sk-ant-1');
+    expect(screen.getByLabelText('Your Anthropic API key (required)')).toHaveValue('sk-ant-1');
     // Not "off", which browsers ignore on password fields and then offer to save the key.
-    expect(screen.getByLabelText('Anthropic API key')).toHaveAttribute(
+    expect(screen.getByLabelText('Your Anthropic API key (required)')).toHaveAttribute(
       'autocomplete',
       'new-password',
     );
@@ -90,17 +109,71 @@ describe('attachOptions', () => {
     expect(reasonInput()).toHaveValue('English');
   });
 
-  it('shows the defaults when nothing is stored, with the text language empty and required', async () => {
+  it('shows the defaults when nothing is stored: key and text language empty, required, no errors yet', async () => {
     await open();
 
     expect(languageInput()).toHaveValue('');
     expect(languageInput()).toBeRequired();
-    expect(languageInput()).toBeInvalid();
-    expect(languageInput()).toHaveAccessibleDescription(MISSING);
+    expect(languageInput()).not.toHaveAttribute('aria-invalid', 'true');
+    expect(languageInput()).toHaveAccessibleDescription(LANGUAGE_HINT);
     expect(reasonInput()).toHaveValue('English');
     expect(reasonInput()).toBeValid();
     expect(reasonInput()).not.toBeRequired();
-    expect(screen.getByLabelText('Anthropic API key')).toHaveValue('');
+    const key = screen.getByLabelText('Your Anthropic API key (required)');
+    expect(key).toHaveValue('');
+    expect(key).toBeRequired();
+    expect(key).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByText(MISSING)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Paste your/u)).not.toBeInTheDocument();
+  });
+
+  it('flags an empty key only after the user changed it, until a key is typed', async () => {
+    const user = userEvent.setup();
+    const storage = await open({ stored: { apiKey: 'sk-ant-1', language: 'German' } });
+    const key = screen.getByLabelText('Your Anthropic API key (required)');
+
+    await user.clear(key);
+    await user.tab();
+    await waitFor(() => {
+      expect(key).toHaveAccessibleDescription(/^Paste your Anthropic API key\. Voran needs this/u);
+    });
+    expect(key).toBeInvalid();
+    expect(storage.data).not.toHaveProperty('apiKey');
+
+    await user.type(key, 's');
+    expect(key).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.queryByText('Paste your Anthropic API key.')).not.toBeInTheDocument();
+  });
+
+  it('flags a required field typed into and emptied again on leaving it', async () => {
+    const user = userEvent.setup();
+    await open();
+
+    await user.type(languageInput(), 'Ger');
+    await user.clear(languageInput());
+    await user.type(screen.getByLabelText('Your Anthropic API key (required)'), 's');
+    expect(screen.getByText(MISSING)).toBeVisible();
+    expect(languageInput()).toHaveAttribute('aria-invalid', 'true');
+    await user.clear(screen.getByLabelText('Your Anthropic API key (required)'));
+    await user.tab();
+    expect(screen.getByText('Paste your Anthropic API key.')).toBeVisible();
+  });
+
+  it("does not flag the other provider's empty key after switching", async () => {
+    const user = userEvent.setup();
+    await open({ stored: { apiKey: 'sk-ant-1', language: 'German' } });
+
+    await user.clear(screen.getByLabelText('Your Anthropic API key (required)'));
+    await user.tab();
+    expect(await screen.findByText('Paste your Anthropic API key.')).toBeVisible();
+    await user.selectOptions(providerSelect(), 'OpenAI');
+    await waitFor(() => {
+      expect(screen.queryByText(/^Paste your/u)).not.toBeInTheDocument();
+    });
+    expect(screen.getByLabelText('Your OpenAI API key (required)')).not.toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
   });
 
   it('does not offer auto-detect', async () => {
@@ -130,11 +203,11 @@ describe('attachOptions', () => {
 
     expect(providerSelect()).toBeDisabled();
     expect(languageInput()).toBeDisabled();
-    expect(screen.getByLabelText('Anthropic API key')).toBeDisabled();
+    expect(screen.getByLabelText('Your Anthropic API key (required)')).toBeDisabled();
     resolve({ provider: 'openai', apiKeyOpenai: 'sk-proj-2' });
     await attached;
     expect(providerSelect()).toBeEnabled();
-    expect(screen.getByLabelText('OpenAI API key')).toHaveValue('sk-proj-2');
+    expect(screen.getByLabelText('Your OpenAI API key (required)')).toHaveValue('sk-proj-2');
   });
 
   it('says so when the stored settings cannot be loaded', async () => {
@@ -145,8 +218,8 @@ describe('attachOptions', () => {
     };
     await attachOptions(document, { storage, permissions: fakePermissions(true) });
 
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Could not load the saved settings. Reload this page.',
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Could not load your saved settings. Reload this page.',
     );
     expect(providerSelect()).toBeDisabled();
   });
@@ -156,49 +229,55 @@ describe('attachOptions', () => {
     const storage = await open({ stored: { apiKey: 'sk-ant-1', language: 'German' } });
 
     await user.selectOptions(providerSelect(), 'OpenAI');
-    expect(screen.getByLabelText('OpenAI API key')).toHaveValue('');
-    expect(screen.getByText('Selected text is sent to OpenAI for correction.')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'The key is stored locally in this browser profile and sent only to api.openai.com.',
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Your OpenAI API key (required)')).toHaveValue('');
+    expect(providerSelect()).toHaveAccessibleDescription(
+      'The text you select is sent to OpenAI to check it.',
+    );
+    expect(screen.getByLabelText('Your OpenAI API key (required)')).toHaveAccessibleDescription(
+      'Voran needs this to use OpenAI. It stays in this browser and is sent only to OpenAI.',
+    );
     expect(screen.getByRole('link', { name: 'Get an OpenAI API key' })).toHaveAttribute(
       'href',
       'https://platform.openai.com/api-keys',
     );
-    await statusSays('Saved. No OpenAI API key set.');
-    expect(storage.data).toMatchObject({ provider: 'openai', apiKey: 'sk-ant-1' });
+    await waitFor(() => {
+      expect(storage.data).toMatchObject({ provider: 'openai', apiKey: 'sk-ant-1' });
+    });
+    expectNoAlert();
 
-    await user.type(screen.getByLabelText('OpenAI API key'), 'sk-proj-2');
+    await user.type(screen.getByLabelText('Your OpenAI API key (required)'), 'sk-proj-2');
     await user.selectOptions(providerSelect(), 'Anthropic');
-    expect(screen.getByLabelText('Anthropic API key')).toHaveValue('sk-ant-1');
+    expect(screen.getByLabelText('Your Anthropic API key (required)')).toHaveValue('sk-ant-1');
     await user.selectOptions(providerSelect(), 'OpenAI');
-    expect(screen.getByLabelText('OpenAI API key')).toHaveValue('sk-proj-2');
-    await statusSays('Saved.');
-    expect(storage.data).toMatchObject({ apiKey: 'sk-ant-1', apiKeyOpenai: 'sk-proj-2' });
+    expect(screen.getByLabelText('Your OpenAI API key (required)')).toHaveValue('sk-proj-2');
+    await waitFor(() => {
+      expect(storage.data).toMatchObject({ apiKey: 'sk-ant-1', apiKeyOpenai: 'sk-proj-2' });
+    });
+    expectNoAlert();
   });
 
   it('saves a typed key, trimmed, together with the languages', async () => {
     const user = userEvent.setup();
     const storage = await open({ stored: { language: 'German' } });
 
-    await user.type(screen.getByLabelText('Anthropic API key'), '  sk-ant-1 ');
+    await user.type(screen.getByLabelText('Your Anthropic API key (required)'), '  sk-ant-1 ');
     await user.tab();
-    await statusSays('Saved.');
-    expect(storage.data).toEqual({
-      provider: 'anthropic',
-      apiKey: 'sk-ant-1',
-      language: 'German',
-      reasonLanguage: 'English',
+    await waitFor(() => {
+      expect(storage.data).toEqual({
+        provider: 'anthropic',
+        apiKey: 'sk-ant-1',
+        language: 'German',
+        reasonLanguage: 'English',
+      });
     });
+    expectNoAlert();
   });
 
-  it('saves a key but flags the missing text language', async () => {
+  it('saves a key without flagging the untouched text language', async () => {
     const user = userEvent.setup();
     const storage = await open();
 
-    await user.type(screen.getByLabelText('Anthropic API key'), 'sk-ant-1');
+    await user.type(screen.getByLabelText('Your Anthropic API key (required)'), 'sk-ant-1');
     await user.tab();
     await waitFor(() => {
       expect(storage.data).toEqual({
@@ -207,9 +286,8 @@ describe('attachOptions', () => {
         reasonLanguage: 'English',
       });
     });
-    expect(languageInput()).toBeInvalid();
-    expect(languageInput()).toHaveAccessibleDescription(MISSING);
-    expect(screen.getByText(MISSING)).toBeVisible();
+    expect(languageInput()).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByText(MISSING)).not.toBeInTheDocument();
   });
 
   it('saves the explanation language while the text language is not chosen', async () => {
@@ -224,19 +302,19 @@ describe('attachOptions', () => {
     });
     expect(storage.data).not.toHaveProperty('language');
     expect(reasonInput()).toBeValid();
-    expect(languageInput()).toHaveAccessibleDescription(MISSING);
+    expect(languageInput()).toHaveAccessibleDescription(LANGUAGE_HINT);
   });
 
   it('refuses an emptied text language and keeps the stored one', async () => {
     const user = userEvent.setup();
     const storage = await open({ stored: { apiKey: 'sk-ant-1', language: 'German' } });
     expect(languageInput()).toBeValid();
-    expect(languageInput()).toHaveAccessibleDescription('');
+    expect(languageInput()).toHaveAccessibleDescription(LANGUAGE_HINT);
 
     await user.clear(languageInput());
     await user.tab();
     await waitFor(() => {
-      expect(languageInput()).toHaveAccessibleDescription(MISSING);
+      expect(languageInput()).toHaveAccessibleDescription(`${MISSING} ${LANGUAGE_HINT}`);
     });
     expect(languageInput()).toBeInvalid();
     expect(storage.data).toMatchObject({ language: 'German', apiKey: 'sk-ant-1' });
@@ -249,10 +327,11 @@ describe('attachOptions', () => {
 
     await user.type(languageInput(), 'German');
     await user.tab();
-    await statusSays('Saved.');
-    expect(storage.data).toMatchObject({ language: 'German' });
+    await waitFor(() => {
+      expect(storage.data).toMatchObject({ language: 'German' });
+    });
     expect(languageInput()).toBeValid();
-    expect(languageInput()).toHaveAccessibleDescription('');
+    expect(languageInput()).toHaveAccessibleDescription(LANGUAGE_HINT);
     expect(screen.queryByText(MISSING)).not.toBeInTheDocument();
   });
 
@@ -262,10 +341,12 @@ describe('attachOptions', () => {
       stored: { apiKey: 'sk-ant-1', apiKeyOpenai: 'sk-proj-2', language: 'German' },
     });
 
-    await user.clear(screen.getByLabelText('Anthropic API key'));
+    await user.clear(screen.getByLabelText('Your Anthropic API key (required)'));
     await user.tab();
-    await statusSays('Saved. No Anthropic API key set.');
-    expect(storage.data).not.toHaveProperty('apiKey');
+    await waitFor(() => {
+      expect(storage.data).not.toHaveProperty('apiKey');
+    });
+    expectNoAlert();
     expect(storage.data).toHaveProperty('apiKeyOpenai', 'sk-proj-2');
   });
 
@@ -276,8 +357,9 @@ describe('attachOptions', () => {
     await user.clear(languageInput());
     await user.type(languageInput(), 'deutsch');
     await user.click(screen.getByRole('option', { name: 'German — Deutsch' }));
-    await statusSays('Saved.');
-    expect(storage.data).toMatchObject({ language: 'German', reasonLanguage: 'English' });
+    await waitFor(() => {
+      expect(storage.data).toMatchObject({ language: 'German', reasonLanguage: 'English' });
+    });
     expect(languageInput()).toHaveValue('German — Deutsch');
   });
 
@@ -293,8 +375,9 @@ describe('attachOptions', () => {
 
     await user.clear(reasonInput());
     await user.tab();
-    await statusSays('Saved.');
-    expect(storage.data).toMatchObject({ language: 'German', reasonLanguage: 'same' });
+    await waitFor(() => {
+      expect(storage.data).toMatchObject({ language: 'German', reasonLanguage: 'same' });
+    });
     expect(reasonInput()).toHaveValue('Same as text');
   });
 
@@ -306,7 +389,7 @@ describe('attachOptions', () => {
     await user.type(languageInput(), 'Klingon');
     await user.tab();
     await waitFor(() => {
-      expect(languageInput()).toHaveAccessibleDescription('Pick a language from the list.');
+      expect(languageInput()).toHaveAccessibleDescription(`${UNKNOWN} ${LANGUAGE_HINT}`);
     });
     expect(languageInput()).toBeInvalid();
     expect(languageInput()).toHaveValue('Klingon');
@@ -316,7 +399,7 @@ describe('attachOptions', () => {
     await user.type(reasonInput(), 'Elvish');
     await user.tab();
     await waitFor(() => {
-      expect(reasonInput()).toHaveAccessibleDescription('Pick a language from the list.');
+      expect(reasonInput()).toHaveAccessibleDescription(`${UNKNOWN} ${REASON_HINT}`);
     });
     expect(reasonInput()).toBeInvalid();
   });
@@ -327,9 +410,9 @@ describe('attachOptions', () => {
     vi.spyOn(storage, 'set').mockRejectedValue(new Error('quota'));
     await attachOptions(document, { storage, permissions: fakePermissions(true) });
 
-    await user.type(screen.getByLabelText('Anthropic API key'), 'sk-ant-1');
+    await user.type(screen.getByLabelText('Your Anthropic API key (required)'), 'sk-ant-1');
     await user.tab();
-    await statusSays('Could not save the settings.');
+    await alertSays('Could not save your settings. Try again.');
   });
 
   it('runs quick consecutive saves one after another', async () => {
@@ -355,8 +438,8 @@ describe('attachOptions', () => {
   it('keeps the page when the form is submitted', async () => {
     const submit = vi.fn<(event: Event) => void>();
     document.addEventListener('submit', submit);
-    // A valid form: the required text language is set.
-    await open({ stored: { language: 'German' } });
+    // A valid form: the required key and text language are set.
+    await open({ stored: { apiKey: 'sk-ant-1', language: 'German' } });
 
     const form = screen.getByRole('form', { name: 'Settings' });
     if (!(form instanceof HTMLFormElement)) {
@@ -373,7 +456,7 @@ describe('API access', () => {
   it('hides the grant button while access is granted', async () => {
     await open({ permissions: fakePermissions(true) });
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /Grant access/u })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Allow access/u })).not.toBeInTheDocument();
     });
   });
 
@@ -383,17 +466,19 @@ describe('API access', () => {
     await open({ permissions });
 
     await user.click(
-      await screen.findByRole('button', { name: 'Grant access to api.anthropic.com' }),
+      await screen.findByRole('button', { name: 'Allow access to api.anthropic.com' }),
     );
     expect(permissions.request).toHaveBeenCalledWith({ origins: ['https://api.anthropic.com/*'] });
-    await statusSays('Access not granted.');
+    await alertSays('Permission was not given.');
     expect(
-      screen.getByText('Voran needs access to api.anthropic.com to correct text.'),
+      screen.getByRole('region', {
+        name: 'To check text, Voran needs permission to connect to api.anthropic.com.',
+      }),
     ).toBeVisible();
 
     await user.selectOptions(providerSelect(), 'OpenAI');
     expect(
-      await screen.findByRole('button', { name: 'Grant access to api.openai.com' }),
+      await screen.findByRole('button', { name: 'Allow access to api.openai.com' }),
     ).toBeVisible();
   });
 
@@ -406,11 +491,11 @@ describe('API access', () => {
     });
     await open({ permissions });
 
-    await user.click(await screen.findByRole('button', { name: /Grant access/u }));
+    await user.click(await screen.findByRole('button', { name: /Allow access/u }));
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /Grant access/u })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Allow access/u })).not.toBeInTheDocument();
     });
-    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    expectNoAlert();
   });
 
   it('follows access granted or withdrawn outside the page', async () => {
@@ -418,10 +503,229 @@ describe('API access', () => {
     await open({ permissions });
 
     permissions.change(false);
-    expect(await screen.findByRole('button', { name: /Grant access/u })).toBeVisible();
+    expect(await screen.findByRole('button', { name: /Allow access/u })).toBeVisible();
     permissions.change(true);
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /Grant access/u })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Allow access/u })).not.toBeInTheDocument();
     });
+  });
+});
+
+describe('layout', () => {
+  it('groups the AI service with its key, then the languages', async () => {
+    await open();
+
+    const service = screen.getByRole('group', { name: 'AI service' });
+    const languages = screen.getByRole('group', { name: 'Languages' });
+    expect(within(service).getByRole('combobox', { name: 'Use AI from' })).toBeInTheDocument();
+    expect(within(service).getByLabelText('Your Anthropic API key (required)')).toBeInTheDocument();
+    expect(
+      within(languages).getByRole('combobox', { name: 'Language you write in' }),
+    ).toBeVisible();
+    expect(
+      within(languages).getByRole('combobox', { name: 'Language for explanations' }),
+    ).toHaveAccessibleDescription(REASON_HINT);
+    const groups = screen.getAllByRole('group');
+    expect(groups.indexOf(service)).toBeLessThan(groups.indexOf(languages));
+  });
+});
+
+function toggle(): HTMLElement {
+  return screen.getByRole('button', { name: 'Show API key' });
+}
+
+function testButton(): HTMLElement {
+  return screen.getByRole('button', { name: /^Test(?:ing)?/u });
+}
+
+describe('show API key', () => {
+  it('shows and hides the typed key', async () => {
+    const user = userEvent.setup();
+    await open({ stored: { apiKey: 'sk-ant-1' } });
+    const key = screen.getByLabelText('Your Anthropic API key (required)');
+
+    expect(key).toHaveAttribute('type', 'password');
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false');
+    await user.click(toggle());
+    expect(key).toHaveAttribute('type', 'text');
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true');
+    // Still not offered as a password to save.
+    expect(key).toHaveAttribute('autocomplete', 'new-password');
+
+    await user.selectOptions(providerSelect(), 'OpenAI');
+    expect(screen.getByLabelText('Your OpenAI API key (required)')).toHaveAttribute('type', 'text');
+
+    await user.click(toggle());
+    expect(screen.getByLabelText('Your OpenAI API key (required)')).toHaveAttribute(
+      'type',
+      'password',
+    );
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('is disabled until the stored settings are loaded', async () => {
+    const { promise, resolve } = Promise.withResolvers<Record<string, unknown>>();
+    const storage: OptionsStorage = {
+      get: async () => promise,
+      set: async () => Promise.resolve(),
+      remove: async () => Promise.resolve(),
+    };
+    const attached = attachOptions(document, { storage, permissions: fakePermissions(true) });
+
+    expect(toggle()).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Test key' })).toBeDisabled();
+    resolve({});
+    await attached;
+    expect(toggle()).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Test key' })).toBeEnabled();
+  });
+});
+
+describe('test key', () => {
+  type CheckKey = NonNullable<OptionsDeps['checkKey']>;
+  const WORKS: KeyCheck = { ok: true, message: 'Your Anthropic key works.' };
+  const REJECTED: KeyCheck = { ok: false, message: 'Anthropic did not accept this key.' };
+
+  it('tests the shown key with the selected provider, before it is saved', async () => {
+    const user = userEvent.setup();
+    const checkKey = vi.fn<CheckKey>(async () => Promise.resolve(WORKS));
+    await open({ checkKey });
+
+    await user.type(screen.getByLabelText('Your Anthropic API key (required)'), 'sk-ant-1');
+    await user.click(testButton());
+    expect(checkKey).toHaveBeenCalledWith('anthropic', 'sk-ant-1');
+    expect(await screen.findByRole('status')).toHaveTextContent('✓ Your Anthropic key works.');
+    // Announced by the live region only, not read again as the key field's description.
+    expect(screen.getByLabelText('Your Anthropic API key (required)')).toHaveAccessibleDescription(
+      /^Voran needs this/u,
+    );
+    expectNoAlert();
+  });
+
+  it('shows a failed test and clears it when the key changes', async () => {
+    const user = userEvent.setup();
+    const checkKey = vi.fn<CheckKey>(async () => Promise.resolve(REJECTED));
+    await open({ stored: { apiKey: 'sk-ant-bad' }, checkKey });
+
+    await user.click(testButton());
+    expect(screen.getByRole('status')).toHaveTextContent('Anthropic did not accept this key.');
+    await user.type(screen.getByLabelText('Your Anthropic API key (required)'), 'x');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('clears the result when the provider changes', async () => {
+    const user = userEvent.setup();
+    await open({
+      stored: { apiKey: 'sk-ant-1' },
+      checkKey: async () => Promise.resolve(WORKS),
+    });
+
+    await user.click(testButton());
+    expect(screen.getByRole('status')).toHaveTextContent('works');
+    await user.selectOptions(providerSelect(), 'OpenAI');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('shows Testing… while waiting and drops a result for a key edited meanwhile', async () => {
+    const user = userEvent.setup();
+    const pending = Promise.withResolvers<KeyCheck>();
+    await open({ stored: { apiKey: 'sk-ant-1' }, checkKey: async () => pending.promise });
+
+    await user.click(testButton());
+    expect(testButton()).toHaveTextContent('Testing…');
+    expect(testButton()).toBeDisabled();
+    await user.type(screen.getByLabelText('Your Anthropic API key (required)'), '2');
+    pending.resolve(WORKS);
+    await waitFor(() => {
+      expect(testButton()).toBeEnabled();
+    });
+    expect(testButton()).toHaveTextContent('Test key');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('asks for API access first when it is missing', async () => {
+    const user = userEvent.setup();
+    const permissions = fakePermissions(false);
+    permissions.request.mockImplementation(async () => {
+      permissions.granted = true;
+      return Promise.resolve(true);
+    });
+    const checkKey = vi.fn<CheckKey>(async () => Promise.resolve(WORKS));
+    await open({ stored: { apiKey: 'sk-ant-1' }, permissions, checkKey });
+    expect(await screen.findByRole('button', { name: /Allow access/u })).toBeVisible();
+
+    await user.click(testButton());
+    expect(permissions.request).toHaveBeenCalledWith({ origins: ['https://api.anthropic.com/*'] });
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('works');
+    });
+    expect(screen.queryByRole('button', { name: /Allow access/u })).not.toBeInTheDocument();
+  });
+
+  it('asks for access when it is not known yet for a just selected provider', async () => {
+    const user = userEvent.setup();
+    const permissions = fakePermissions(true);
+    const checkKey = vi.fn<CheckKey>(async () => Promise.resolve(WORKS));
+    await open({ stored: { apiKeyOpenai: 'sk-proj-2' }, permissions, checkKey });
+    // The access check for OpenAI has not answered when the test starts.
+    const never = Promise.withResolvers<boolean>().promise;
+    permissions.contains = async (): Promise<boolean> => never;
+
+    await user.selectOptions(providerSelect(), 'OpenAI');
+    await user.click(testButton());
+    expect(permissions.request).toHaveBeenCalledWith({ origins: ['https://api.openai.com/*'] });
+    await waitFor(() => {
+      expect(checkKey).toHaveBeenCalledWith('openai', 'sk-proj-2');
+    });
+  });
+
+  it('runs one test at a time, also while the permission prompt is open', async () => {
+    const user = userEvent.setup();
+    const permissions = fakePermissions(false);
+    const prompt = Promise.withResolvers<boolean>();
+    permissions.request.mockImplementation(async () => prompt.promise);
+    const checkKey = vi.fn<CheckKey>(async () => Promise.resolve(WORKS));
+    await open({ stored: { apiKey: 'sk-ant-1' }, permissions, checkKey });
+    expect(await screen.findByRole('button', { name: /Allow access/u })).toBeVisible();
+
+    await user.dblClick(testButton());
+    expect(testButton()).toBeDisabled();
+    expect(testButton()).toHaveTextContent('Testing…');
+    expect(permissions.request).toHaveBeenCalledOnce();
+    permissions.granted = true;
+    prompt.resolve(true);
+    await waitFor(() => {
+      expect(testButton()).toBeEnabled();
+    });
+    expect(checkKey).toHaveBeenCalledOnce();
+  });
+
+  it('recovers when the test itself fails', async () => {
+    const user = userEvent.setup();
+    await open({
+      stored: { apiKey: 'sk-ant-1' },
+      checkKey: async () => Promise.reject(new Error('boom')),
+    });
+
+    await user.click(testButton());
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('The test failed. Try again.');
+    });
+    expect(testButton()).toBeEnabled();
+    expect(testButton()).toHaveTextContent('Test key');
+  });
+
+  it('does not test without API access', async () => {
+    const user = userEvent.setup();
+    const permissions = fakePermissions(false);
+    const checkKey = vi.fn<CheckKey>(async () => Promise.resolve(WORKS));
+    await open({ stored: { apiKey: 'sk-ant-1' }, permissions, checkKey });
+    expect(await screen.findByRole('button', { name: /Allow access/u })).toBeVisible();
+
+    await user.click(testButton());
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Permission was not given.');
+    });
+    expect(checkKey).not.toHaveBeenCalled();
   });
 });

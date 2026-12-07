@@ -14,6 +14,7 @@ import {
   languageLabel,
   normalizeSettings,
 } from './languages';
+import { type KeyCheck, checkApiKey } from './keycheck';
 import { type PermissionsApi, hasApiAccess, requestApiAccess } from './permissions';
 import {
   DEFAULT_PROVIDER,
@@ -47,6 +48,8 @@ export interface OptionsPermissions extends PermissionsApi {
 export interface OptionsDeps {
   readonly storage: OptionsStorage;
   readonly permissions: OptionsPermissions;
+  // Tests a key against its provider; `checkApiKey` unless a test passes a fake.
+  readonly checkKey?: (provider: ProviderId, apiKey: string) => Promise<KeyCheck>;
 }
 
 function requireElement<T extends HTMLElement>(doc: Document, id: string, type: new () => T): T {
@@ -57,13 +60,25 @@ function requireElement<T extends HTMLElement>(doc: Document, id: string, type: 
   return element;
 }
 
-const MISSING_LANGUAGE = 'Choose the language of the text you correct.';
+const MISSING_LANGUAGE = 'Choose the language you write in.';
+const NO_PERMISSION = 'Permission was not given.';
 const UNKNOWN_LANGUAGE = 'Pick a language from the list.';
 
 /**
+Lists `note` first in the description of `field` while `shown`, else leaves it out, keeping the
+field's other descriptions (its hint). An empty note is left out rather than referenced, as a
+reference to it would still add whitespace to the description.
+*/
+function describeWith(field: HTMLElement, note: HTMLElement, shown: boolean): void {
+  const others = (field.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .filter((id) => id !== '' && id !== note.id);
+  field.setAttribute('aria-describedby', (shown ? [note.id, ...others] : others).join(' '));
+}
+
+/**
 Shows `message` under a field whose text was not saved and marks the field invalid (outlined in red,
-announced through its `aria-describedby`), or clears both when `message` is undefined. The text is
-emptied too, since a description reads even hidden referenced text.
+announced as part of its description), or clears both when `message` is undefined.
 */
 function showFieldError(
   field: HTMLInputElement,
@@ -73,6 +88,7 @@ function showFieldError(
   field.setAttribute('aria-invalid', String(message !== undefined));
   error.textContent = message ?? '';
   error.hidden = message === undefined;
+  describeWith(field, error, message !== undefined);
 }
 
 /**
@@ -90,7 +106,7 @@ Wires the options page in `doc` (the markup of `options.html`) to storage and pe
 once the stored settings are shown, or failed to load.
 */
 export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<void> {
-  const { storage, permissions } = deps;
+  const { storage, permissions, checkKey = checkApiKey } = deps;
 
   const form = requireElement(doc, 'form', HTMLFormElement);
   const input = requireElement(doc, 'apiKey', HTMLInputElement);
@@ -101,10 +117,16 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
   const status = requireElement(doc, 'status', HTMLParagraphElement);
   const providerSelect = requireElement(doc, 'provider', HTMLSelectElement);
   const providerHint = requireElement(doc, 'providerHint', HTMLParagraphElement);
-  const keyLabel = requireElement(doc, 'apiKeyLabel', HTMLLabelElement);
+  const keyLabel = requireElement(doc, 'apiKeyLabel', HTMLSpanElement);
+  const keyError = requireElement(doc, 'keyError', HTMLParagraphElement);
   const keyHint = requireElement(doc, 'keyHint', HTMLSpanElement);
   const keyLink = requireElement(doc, 'keyLink', HTMLAnchorElement);
+  const toggleKey = requireElement(doc, 'toggleKey', HTMLButtonElement);
+  const testKey = requireElement(doc, 'testKey', HTMLButtonElement);
+  const keyCheck = requireElement(doc, 'keyCheck', HTMLParagraphElement);
   const fields = [input, languageInput, reasonLanguageInput, providerSelect];
+  // Disabled with the fields until the stored settings are loaded, but never saved.
+  const controls = [...fields, toggleKey, testKey];
   const access = requireElement(doc, 'access', HTMLElement);
   const accessText = requireElement(doc, 'accessText', HTMLParagraphElement);
   const grantAccess = requireElement(doc, 'grantAccess', HTMLButtonElement);
@@ -120,6 +142,10 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
   // back to it on every keystroke, so a save always finds each key under its own provider.
   const keys: Record<ProviderId, string> = { anthropic: '', openai: '' };
   const shown: { provider: ProviderId } = { provider: DEFAULT_PROVIDER };
+  // Fields the user changed, so a required one may now say it is missing.
+  const edited = new Set<HTMLElement>();
+  // Last known API access per provider; missing until checked.
+  const hasAccess: Partial<Record<ProviderId, boolean>> = {};
 
   function selectedProvider(): ProviderId {
     return isProviderId(providerSelect.value) ? providerSelect.value : DEFAULT_PROVIDER;
@@ -130,26 +156,85 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
     shown.provider = id;
     providerSelect.value = id;
     input.value = keys[id];
-    providerHint.textContent = `Selected text is sent to ${info.company} for correction.`;
-    keyLabel.textContent = `${info.company} API key`;
-    keyHint.textContent = `The key is stored locally in this browser profile and sent only to ${info.host}.`;
+    providerHint.textContent = `The text you select is sent to ${info.company} to check it.`;
+    keyLabel.textContent = `Your ${info.company} API key`;
+    // Another provider's key field starts afresh: its key was not edited yet.
+    edited.delete(input);
+    showFieldError(input, keyError, undefined);
+    keyHint.textContent = `Voran needs this to use ${info.company}. It stays in this browser and is sent only to ${info.company}.`;
     keyLink.textContent = `Get an ${info.company} API key`;
     keyLink.href = info.keyUrl;
-    accessText.textContent = `Voran needs access to ${info.host} to correct text.`;
-    grantAccess.textContent = `Grant access to ${info.host}`;
+    accessText.textContent = `To check text, Voran needs permission to connect to ${info.host}.`;
+    grantAccess.textContent = `Allow access to ${info.host}`;
+    showKeyCheck(undefined);
     void showAccess();
+  }
+
+  // The result of the last key test, or nothing. Cleared whenever the key or provider changes, so
+  // a result never describes another key.
+  function showKeyCheck(result: KeyCheck | undefined): void {
+    keyCheck.textContent = result === undefined ? '' : `${result.ok ? '✓ ' : ''}${result.message}`;
+    if (result === undefined) {
+      delete keyCheck.dataset['result'];
+    } else {
+      keyCheck.dataset['result'] = result.ok ? 'ok' : 'error';
+    }
+  }
+
+  function toggleKeyVisibility(): void {
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    toggleKey.setAttribute('aria-pressed', String(show));
+  }
+
+  // Must start inside the click: asking for access needs the user gesture, so the last known access
+  // decides (an awaited check first would lose the gesture in Firefox). Unknown access counts as
+  // missing: asking for access already granted resolves at once, without a prompt.
+  async function testCurrentKey(): Promise<void> {
+    const { provider } = shown;
+    showKeyCheck(undefined);
+    testKey.disabled = true;
+    testKey.textContent = 'Testing…';
+    try {
+      showKeyCheck(await runKeyTest(provider));
+    } catch {
+      showKeyCheck({ ok: false, message: 'The test failed. Try again.' });
+    }
+    testKey.disabled = false;
+    testKey.textContent = 'Test key';
+  }
+
+  // The result to show for testing the key of `provider`, or undefined when it no longer applies.
+  async function runKeyTest(provider: ProviderId): Promise<KeyCheck | undefined> {
+    if (hasAccess[provider] !== true) {
+      const granted = await requestApiAccess(permissions, provider);
+      void showAccess();
+      if (!granted) {
+        return { ok: false, message: NO_PERMISSION };
+      }
+    }
+    const tested = keys[provider];
+    const result = await checkKey(provider, tested);
+    // A key edited or a provider switched meanwhile: this result is not about the shown key.
+    return shown.provider === provider && keys[provider] === tested ? result : undefined;
   }
 
   // The user can withhold API access (Chrome site access setting, Firefox about:addons), also while
   // this page is open. Only the selected provider's API matters.
   async function showAccess(): Promise<void> {
-    access.hidden = await hasApiAccess(permissions, shown.provider);
+    const { provider } = shown;
+    const granted = await hasApiAccess(permissions, provider);
+    hasAccess[provider] = granted;
+    // A check for a provider switched away from meanwhile must not hide the current one's box.
+    if (shown.provider === provider) {
+      access.hidden = granted;
+    }
   }
 
   async function grant(): Promise<void> {
     status.textContent = '';
     if (!(await requestApiAccess(permissions, shown.provider))) {
-      status.textContent = 'Access not granted.';
+      status.textContent = NO_PERMISSION;
     }
     await showAccess();
   }
@@ -177,7 +262,7 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
     try {
       await showStored();
     } catch {
-      status.textContent = 'Could not load the saved settings. Reload this page.';
+      status.textContent = 'Could not load your saved settings. Reload this page.';
     }
   }
 
@@ -195,17 +280,14 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
     const settings = normalizeSettings(stored);
     showSettings(settings.language, settings.reasonLanguage);
     showProvider(settings.provider);
-    for (const field of fields) {
-      field.disabled = false;
-    }
-    if (settings.language === undefined) {
-      showFieldError(languageInput, languageError, MISSING_LANGUAGE);
+    for (const control of controls) {
+      control.disabled = false;
     }
   }
 
   // Saving before the stored values are loaded would overwrite them with the defaults.
-  for (const field of fields) {
-    field.disabled = true;
+  for (const control of controls) {
+    control.disabled = true;
   }
   const loaded = load();
 
@@ -222,10 +304,19 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
       languageInput,
       languageError,
       languageText === ''
-        ? MISSING_LANGUAGE
+        ? edited.has(languageInput)
+          ? MISSING_LANGUAGE
+          : undefined
         : language === undefined
           ? UNKNOWN_LANGUAGE
           : undefined,
+    );
+    showFieldError(
+      input,
+      keyError,
+      edited.has(input) && keys[provider].trim() === ''
+        ? `Paste your ${PROVIDER_INFO[provider].company} API key.`
+        : undefined,
     );
     showFieldError(
       reasonLanguageInput,
@@ -235,18 +326,14 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
     try {
       await write(provider, language, reasonLanguage);
     } catch {
-      status.textContent = 'Could not save the settings.';
+      status.textContent = 'Could not save your settings. Try again.';
       return;
     }
-    if (language === undefined || reasonLanguage === undefined) {
-      // Invalid text stays in its field to be fixed; the error under the field says why.
-      return;
+    // Saving succeeds silently. Invalid text stays in its field to be fixed; the error under the
+    // field says why.
+    if (language !== undefined && reasonLanguage !== undefined) {
+      showSettings(language, reasonLanguage);
     }
-    showSettings(language, reasonLanguage);
-    status.textContent =
-      keys[provider].trim() === ''
-        ? `Saved. No ${PROVIDER_INFO[provider].company} API key set.`
-        : 'Saved.';
   }
 
   async function write(
@@ -284,13 +371,39 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
   });
   input.addEventListener('input', () => {
     keys[shown.provider] = input.value;
+    showKeyCheck(undefined);
+    // The missing-key error goes as soon as there is a key; a new one waits for the next save.
+    if (input.value.trim() !== '') {
+      showFieldError(input, keyError, undefined);
+    }
+  });
+  toggleKey.addEventListener('click', toggleKeyVisibility);
+  testKey.addEventListener('click', () => {
+    void testCurrentKey();
   });
   // Show the newly selected provider's own key; the previous one stays stored under its provider.
   providerSelect.addEventListener('change', () => {
     showProvider(selectedProvider());
   });
   for (const field of fields) {
-    field.addEventListener('change', queueSave);
+    field.addEventListener('change', () => {
+      edited.add(field);
+      queueSave();
+    });
+  }
+  // Typed into and emptied again fires no change event, yet the user did leave it empty.
+  for (const [field, error, message] of [
+    [languageInput, languageError, (): string => MISSING_LANGUAGE],
+    [input, keyError, (): string => `Paste your ${PROVIDER_INFO[shown.provider].company} API key.`],
+  ] as const) {
+    field.addEventListener('input', () => {
+      edited.add(field);
+    });
+    field.addEventListener('blur', () => {
+      if (edited.has(field) && field.value.trim() === '') {
+        showFieldError(field, error, message());
+      }
+    });
   }
 
   grantAccess.addEventListener('click', () => {

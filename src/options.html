@@ -71,6 +71,16 @@
         padding: 6px 8px;
         font: inherit;
       }
+      .required {
+        font-weight: 400;
+        color: color-mix(in srgb, CanvasText 62%, transparent);
+      }
+      /* A required field not filled in yet: a calm cue, not an error. Red comes only once the user
+         leaves it empty or invalid (aria-invalid). */
+      input:required:invalid:not([aria-invalid='true']) {
+        outline: 2px solid light-dark(#1570ef, #84adff);
+        outline-offset: -1px;
+      }
       input[aria-invalid='true'] {
         outline: 2px solid light-dark(#b42318, #ff8a80);
         outline-offset: -1px;
@@ -92,62 +102,178 @@
         color: LinkText;
         white-space: nowrap;
       }
-      #access {
+      h1 {
+        margin: 0;
+        font-size: 22px;
+      }
+      .intro {
+        margin: 4px 0 16px;
+        color: color-mix(in srgb, CanvasText 62%, transparent);
+      }
+      fieldset {
+        margin: 0 0 16px;
+        padding: 4px 16px 16px;
+        border: 1px solid color-mix(in srgb, CanvasText 20%, transparent);
+        border-radius: 8px;
+      }
+      legend {
+        padding: 0 6px;
+        font-size: 15px;
+        font-weight: 700;
+      }
+      .key-row {
+        display: flex;
+        gap: 6px;
+      }
+      .key-row input {
+        flex: 1;
+        min-width: 0;
+      }
+      .key-row button {
+        flex: none;
+      }
+      button {
+        font: inherit;
+        padding: 6px 12px;
+      }
+      .icon-button {
+        display: inline-grid;
+        place-items: center;
+        padding: 0 8px;
+      }
+      .icon-button svg {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+      }
+      .icon-button[aria-pressed='true'] .icon-eye,
+      .icon-button[aria-pressed='false'] .icon-eye-off {
+        display: none;
+      }
+      .key-check {
+        margin: 4px 0 0;
+        font-size: 12.5px;
+        line-height: 1.4;
+      }
+      .key-check[data-result='ok'] {
+        color: light-dark(#067647, #75e0a7);
+      }
+      .key-check[data-result='error'] {
+        color: light-dark(#b42318, #ff8a80);
+      }
+      .access {
         margin: 12px 0 0;
+        padding: 10px 12px;
+        border-radius: 6px;
+        background: color-mix(in srgb, light-dark(#b54708, #fdb022) 14%, transparent);
+      }
+      .access p {
+        margin: 0 0 8px;
       }
       #status {
-        min-height: 1.5em;
         margin: 12px 0 0;
+        color: light-dark(#b42318, #ff8a80);
+      }
+      .key-check:empty,
+      #status:empty {
+        margin: 0;
       }
     </style>
   </head>
   <body>
-    <h1>Voran</h1>
-    <section id="access" hidden>
-      <p id="accessText">Voran needs access to api.anthropic.com to correct text.</p>
-      <button id="grantAccess" type="button">Grant access to api.anthropic.com</button>
-    </section>
+    <h1>Voran settings</h1>
+    <p class="intro">Changes are saved automatically.</p>
     <form id="form" aria-label="Settings">
-      <label for="provider">AI provider</label>
-      <select id="provider"></select>
-      <p class="hint" id="providerHint">Selected text is sent to Anthropic for correction.</p>
-      <label for="language">Language of the text you correct</label>
-      <div class="combo">
-        <input
-          id="language"
-          autocomplete="off"
-          spellcheck="false"
-          required
-          aria-describedby="languageError"
-        />
-      </div>
-      <p class="field-error" id="languageError" hidden></p>
-      <label for="reasonLanguage">Language of the explanation tooltips</label>
-      <div class="combo">
-        <input
-          id="reasonLanguage"
-          autocomplete="off"
-          spellcheck="false"
-          aria-describedby="reasonLanguageError"
-        />
-      </div>
-      <p class="field-error" id="reasonLanguageError" hidden></p>
-      <label for="apiKey" id="apiKeyLabel">Anthropic API key</label>
-      <input id="apiKey" type="password" autocomplete="new-password" spellcheck="false" />
-      <p class="hint">
-        <span id="keyHint"
-          >The key is stored locally in this browser profile and sent only to
-          api.anthropic.com.</span
+      <fieldset>
+        <legend>AI service</legend>
+        <label for="provider">Use AI from</label>
+        <select id="provider" aria-describedby="providerHint"></select>
+        <p class="hint" id="providerHint">The text you select is sent to Anthropic to check it.</p>
+        <label for="apiKey"
+          ><span id="apiKeyLabel">Your Anthropic API key</span>
+          <span class="required" aria-hidden="true">(required)</span></label
         >
-        <a
-          id="keyLink"
-          href="https://console.anthropic.com/settings/keys"
-          target="_blank"
-          rel="noopener noreferrer"
-          >Get an Anthropic API key</a
+        <div class="key-row">
+          <input
+            id="apiKey"
+            type="password"
+            autocomplete="new-password"
+            spellcheck="false"
+            required
+            aria-describedby="keyHint"
+          />
+          <button
+            id="toggleKey"
+            class="icon-button"
+            type="button"
+            aria-controls="apiKey"
+            aria-pressed="false"
+            aria-label="Show API key"
+          >
+            <svg class="icon-eye" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            <svg class="icon-eye-off" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+              <circle cx="12" cy="12" r="3" />
+              <path d="M3 3l18 18" />
+            </svg>
+          </button>
+          <button id="testKey" type="button">Test key</button>
+        </div>
+        <p class="field-error" id="keyError" hidden></p>
+        <p class="key-check" id="keyCheck" role="status"></p>
+        <p class="hint">
+          <span id="keyHint"
+            >Voran needs this to use Anthropic. It stays in this browser and is sent only to
+            Anthropic.</span
+          >
+          <a
+            id="keyLink"
+            href="https://console.anthropic.com/settings/keys"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Get an Anthropic API key</a
+          >
+        </p>
+        <section id="access" class="access" aria-labelledby="accessText" hidden>
+          <p id="accessText">
+            To check text, Voran needs permission to connect to api.anthropic.com.
+          </p>
+          <button id="grantAccess" type="button">Allow access to api.anthropic.com</button>
+        </section>
+      </fieldset>
+      <fieldset>
+        <legend>Languages</legend>
+        <label for="language"
+          >Language you write in <span class="required" aria-hidden="true">(required)</span></label
         >
-      </p>
-      <p id="status" role="status"></p>
+        <div class="combo">
+          <input
+            id="language"
+            autocomplete="off"
+            spellcheck="false"
+            required
+            aria-describedby="languageHint"
+          />
+        </div>
+        <p class="field-error" id="languageError" hidden></p>
+        <p class="hint" id="languageHint">Voran corrects text in this language.</p>
+        <label for="reasonLanguage">Language for explanations</label>
+        <div class="combo">
+          <input
+            id="reasonLanguage"
+            autocomplete="off"
+            spellcheck="false"
+            aria-describedby="reasonLanguageHint"
+          />
+        </div>
+        <p class="field-error" id="reasonLanguageError" hidden></p>
+        <p class="hint" id="reasonLanguageHint">Voran explains each change in this language.</p>
+      </fieldset>
+      <p id="status" role="alert"></p>
     </form>
     <script src="options.js"></script>
   </body>
