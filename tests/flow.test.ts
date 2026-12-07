@@ -62,18 +62,18 @@ function echoDeps(): FlowDeps & { requestFix: ReturnType<typeof vi.fn<FlowDeps['
   };
 }
 
-beforeEach(() => {
-  for (const host of hosts()) {
-    host.remove();
-  }
-});
+describe(runCorrection, () => {
+  beforeEach(() => {
+    for (const host of hosts()) {
+      host.remove();
+    }
+  });
 
-afterEach(() => {
-  vi.restoreAllMocks();
-  Reflect.deleteProperty(document, 'execCommand');
-});
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(document, 'execCommand');
+  });
 
-describe('runCorrection', () => {
   it('refuses a selection that is too long without asking for a fix', async () => {
     const user = userEvent.setup();
     const deps = fakeDeps({ ok: true, result: corrected });
@@ -82,8 +82,10 @@ describe('runCorrection', () => {
     expect(
       within(dialog()).getByText(`Selection too long (max ${String(MAX_INPUT_CHARS)} characters).`),
     ).toBeVisible();
+
     await user.click(within(dialog()).getByRole('button', { name: 'Close' }));
     await done;
+
     expect(deps.requestFix).not.toHaveBeenCalled();
     expect(hosts()).toHaveLength(0);
   });
@@ -93,8 +95,10 @@ describe('runCorrection', () => {
     const done = runCorrection(document, deps, 'Gut.', null, { x: 10, y: 20 });
 
     expect(within(shadowRoot()).getByText('Checking…')).toBeInTheDocument();
+
     resolve({ ok: true, result: { fixed: 'Gut.', segments: [] } });
     await done;
+
     expect(within(shadowRoot()).queryByText('Checking…')).not.toBeInTheDocument();
   });
 
@@ -103,6 +107,7 @@ describe('runCorrection', () => {
     const done = runCorrection(document, deps, 'Gut.', null, { x: 10, y: 20 });
 
     expect(within(shadowRoot()).getByText('Checking…')).toHaveStyle({ left: '22px', top: '36px' });
+
     resolve({ ok: true, result: { fixed: 'Gut.', segments: [] } });
     await done;
   });
@@ -120,6 +125,7 @@ describe('runCorrection', () => {
       left: '200px',
       top: '310px',
     });
+
     resolve({ ok: true, result: { fixed: 'Ich bim müde.', segments: [] } });
     await done;
   });
@@ -127,16 +133,21 @@ describe('runCorrection', () => {
   it('sends the captured text, falling back to the menu text for a blank capture', async () => {
     const deps = echoDeps();
     await runCorrection(document, deps, 'Ich bim müde.', selectedTextarea(), null);
+
     expect(deps.requestFix).toHaveBeenLastCalledWith('Ich bim müde.');
 
     await runCorrection(document, deps, 'Gut.', { kind: 'readonly', original: '  ' }, null);
+
     expect(deps.requestFix).toHaveBeenLastCalledWith('Gut.');
 
     await runCorrection(document, deps, 'Gut', null, null);
+
     expect(deps.requestFix).toHaveBeenLastCalledWith('Gut');
   });
 
   it('offers the options page for an error that needs it', async () => {
+    expect.hasAssertions();
+
     const user = userEvent.setup();
     const deps = fakeDeps({ ok: false, error: 'No Anthropic API key set.', needsOptions: true });
     const done = runCorrection(document, deps, 'Helo', null, null);
@@ -145,12 +156,16 @@ describe('runCorrection', () => {
     });
 
     await user.click(within(dialog()).getByRole('button', { name: 'Open options' }));
-    expect(deps.openOptions).toHaveBeenCalledOnce();
+
+    expect(deps.openOptions).toHaveBeenCalledExactlyOnceWith(expect.any(MouseEvent));
+
     await user.click(within(dialog()).getByRole('button', { name: 'Close' }));
     await done;
   });
 
   it('shows other errors without an options button', async () => {
+    expect.hasAssertions();
+
     const user = userEvent.setup();
     const deps = fakeDeps({ ok: false, error: 'Rate limited.', needsOptions: false });
     const done = runCorrection(document, deps, 'Helo', null, null);
@@ -161,6 +176,7 @@ describe('runCorrection', () => {
     expect(
       within(dialog()).queryByRole('button', { name: 'Open options' }),
     ).not.toBeInTheDocument();
+
     await user.keyboard('{Escape}');
     await done;
   });
@@ -174,6 +190,8 @@ describe('runCorrection', () => {
   });
 
   it('replaces the selected text when the correction is applied', async () => {
+    expect.hasAssertions();
+
     const user = userEvent.setup();
     const target = selectedTextarea();
     const done = runCorrection(
@@ -189,11 +207,14 @@ describe('runCorrection', () => {
 
     await user.click(within(dialog()).getByRole('button', { name: 'Apply correction' }));
     await done;
+
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Ich bin müde.');
     expect(hosts()).toHaveLength(0);
   });
 
   it('leaves the text alone when the correction is cancelled', async () => {
+    expect.hasAssertions();
+
     const user = userEvent.setup();
     const target = selectedTextarea();
     const done = runCorrection(
@@ -209,11 +230,14 @@ describe('runCorrection', () => {
 
     await user.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
     await done;
+
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Ich bim müde.');
     expect(hosts()).toHaveLength(0);
   });
 
   it('copies a correction of read-only text and says so', async () => {
+    expect.hasAssertions();
+
     const user = userEvent.setup();
     const done = runCorrection(
       document,
@@ -228,6 +252,7 @@ describe('runCorrection', () => {
 
     await user.click(within(dialog()).getByRole('button', { name: 'Apply correction' }));
     await done;
+
     await expect(navigator.clipboard.readText()).resolves.toBe('Ich bin müde.');
     expect(
       within(shadowRoot()).getByText('Corrected text copied to clipboard.'),
@@ -235,6 +260,8 @@ describe('runCorrection', () => {
   });
 
   it('says so when the text can be neither replaced nor copied', async () => {
+    expect.hasAssertions();
+
     const user = userEvent.setup();
     vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
     Object.defineProperty(document, 'execCommand', { value: () => false, configurable: true });
@@ -251,6 +278,7 @@ describe('runCorrection', () => {
 
     await user.keyboard('{Enter}');
     await done;
+
     expect(within(shadowRoot()).getByText('Could not replace the text.')).toBeInTheDocument();
   });
 });

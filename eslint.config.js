@@ -175,12 +175,36 @@ export default tseslint.config(
   },
   {
     // Keeps every test running: no .only, .skip, x/f prefixes or .todo placeholders.
-    files: ['src/**/*.ts', 'tests/**/*.ts'],
+    files: ['src/**/*.ts'],
     plugins: { vitest },
     rules: {
       'vitest/no-focused-tests': 'error',
       'vitest/no-disabled-tests': 'error',
       'vitest/warn-todo': 'error',
+    },
+  },
+  {
+    files: ['tests/**/*.test.ts'],
+    ...vitest.configs.all,
+    rules: {
+      ...vitest.configs.all.rules,
+      // Missing from configs.all, which picks prefer-todo instead: no placeholder tests.
+      'vitest/warn-todo': 'error',
+      'vitest/prefer-todo': 'off',
+      'vitest/prefer-mock-return-shorthand': 'error',
+      // The alertSays helper (optionspage.test.ts) asserts through findByRole and expect.
+      'vitest/expect-expect': ['error', { assertFunctionNames: ['expect', 'alertSays'] }],
+      // Agrees with prefer-describe-function-title: describe(fn) titles.
+      'vitest/valid-title': ['error', { allowArguments: true }],
+      // Asserted counts only where a test could pass without running its expects.
+      'vitest/prefer-expect-assertions': [
+        'error',
+        { onlyFunctionsWithExpectInLoop: true, onlyFunctionsWithExpectInCallback: true },
+      ],
+      // Contradicts require-hook: setup and teardown belong in hooks.
+      'vitest/no-hooks': 'off',
+      // Arbitrary size limit.
+      'vitest/max-expects': 'off',
     },
   },
   {
