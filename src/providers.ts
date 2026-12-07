@@ -1,6 +1,10 @@
 import * as z from './zod';
 
-export type ProviderId = 'anthropic' | 'openai';
+export const providerIdSchema: z.ZodMiniEnum<{ anthropic: 'anthropic'; openai: 'openai' }> = z.enum(
+  ['anthropic', 'openai'],
+);
+
+export type ProviderId = z.infer<typeof providerIdSchema>;
 
 export interface ProviderInfo {
   readonly id: ProviderId;
@@ -42,12 +46,10 @@ export const PROVIDERS: readonly ProviderInfo[] = Object.values(PROVIDER_INFO);
 
 export const DEFAULT_PROVIDER: ProviderId = 'anthropic';
 
-export const providerIdSchema: z.ZodMiniType<ProviderId> = z.enum(['anthropic', 'openai']);
-
 /**
 A stored API key: a non-empty string.
 */
-export const apiKeySchema: z.ZodMiniType<string> = z.string().check(z.minLength(1));
+export const apiKeySchema: z.ZodMiniString<string> = z.string().check(z.minLength(1));
 
 /**
 The other provider an API key evidently belongs to, judged by its prefix, so a key is never sent to

@@ -17,12 +17,7 @@ const HEX_RADIX = 16;
 const HEX_BYTE_CHARS = 2;
 const DEFAULT_LIMIT = 50;
 
-interface Entry {
-  readonly key: string;
-  readonly result: FixResult;
-}
-
-const entrySchema: z.ZodMiniType<Entry> = z.object({ key: z.string(), result: fixResultSchema });
+const entrySchema = z.object({ key: z.string(), result: fixResultSchema });
 
 // Entries are checked one by one, so a single unreadable entry does not discard the rest.
 const storedEntriesSchema = z.catch(z.array(z.unknown()), []);
@@ -55,6 +50,8 @@ Results kept most recent first, at most `limit` of them. After a correction the 
 stored as already correct, so checking it again right after applying costs no request.
 */
 export function createFixCache(store: CacheStore, limit: number = DEFAULT_LIMIT): FixCache {
+  type Entry = z.infer<typeof entrySchema>;
+
   const pending = new Map<string, Promise<FixResult>>();
 
   async function load(): Promise<Entry[]> {

@@ -1,4 +1,4 @@
-import { DEFAULT_PROVIDER, type ProviderId, providerIdSchema } from './providers';
+import { DEFAULT_PROVIDER, providerIdSchema } from './providers';
 import * as z from './zod';
 
 export interface Language {
@@ -10,20 +10,6 @@ export interface Language {
 export const SAME_LANGUAGE = 'same';
 
 export const SAME_LABEL = 'Same as text';
-
-export interface Settings {
-  // Language id of the text to correct.
-  readonly language: string;
-  // `SAME_LANGUAGE` or a language id.
-  readonly reasonLanguage: string;
-  // Which API corrects the text.
-  readonly provider: ProviderId;
-}
-
-/**
-Settings as stored. The text language has no default: it is undefined until the user picks one.
-*/
-export type StoredSettings = Omit<Settings, 'language'> & { readonly language: string | undefined };
 
 export const DEFAULT_SETTINGS: Omit<Settings, 'language'> = {
   reasonLanguage: 'English',
@@ -106,17 +92,41 @@ export function languageFromLabel(text: string): Language | undefined {
       });
 }
 
-const knownLanguageSchema = z.enum(LANGUAGES.map((language) => language.id));
+const knownLanguageSchema: z.ZodMiniEnum<Record<string, string>> = z.enum(
+  LANGUAGES.map((language) => language.id),
+);
 
-const languageSchema = z.union([knownLanguageSchema, z.undefined()]);
+const languageSchema: z.ZodMiniUnion<[typeof knownLanguageSchema, z.ZodMiniUndefined]> = z.union([
+  knownLanguageSchema,
+  z.undefined(),
+]);
 
-const reasonLanguageSchema = z.union([z.literal(SAME_LANGUAGE), knownLanguageSchema]);
+const reasonLanguageSchema: z.ZodMiniUnion<
+  [z.ZodMiniLiteral<typeof SAME_LANGUAGE>, typeof knownLanguageSchema]
+> = z.union([z.literal(SAME_LANGUAGE), knownLanguageSchema]);
 
-const storedSettingsSchema = z.object({
+const storedSettingsSchema: z.ZodMiniObject<{
+  language: z.ZodMiniCatch<typeof languageSchema>;
+  reasonLanguage: z.ZodMiniCatch<typeof reasonLanguageSchema>;
+  provider: z.ZodMiniCatch<typeof providerIdSchema>;
+}> = z.object({
+  // Language id of the text to correct. No default: undefined until the user picks one.
   language: z.catch(languageSchema, undefined),
+  // `SAME_LANGUAGE` or a language id.
   reasonLanguage: z.catch(reasonLanguageSchema, DEFAULT_SETTINGS.reasonLanguage),
+  // Which API corrects the text.
   provider: z.catch(providerIdSchema, DEFAULT_SETTINGS.provider),
 });
+
+/**
+Settings as stored.
+*/
+export type StoredSettings = z.infer<typeof storedSettingsSchema>;
+
+/**
+Settings ready for a correction: the text language is chosen.
+*/
+export type Settings = StoredSettings & { language: string };
 
 const settingsOrDefaultsSchema = z.catch(storedSettingsSchema, storedSettingsSchema.parse({}));
 
