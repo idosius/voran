@@ -1,4 +1,4 @@
-import { type TextMap, applyEdits, extractText, planEdits } from './richtext';
+import { type TextMap, applyEdits, extractText, planEdits, tryExecCommand } from './richtext';
 
 export type Target =
   | {
@@ -74,18 +74,6 @@ export function captureTarget(doc: Document): Target | null {
   }
   const map = extractText(range);
   return { kind: 'editable', range, original: map.text, map, rangeText: range.toString() };
-}
-
-/**
-The document.execCommand method is deprecated but is the only way to edit text while keeping the page's undo stack and firing the events frameworks listen to. Returns false when unavailable.
-*/
-function tryExecCommand(doc: Document, command: string, value?: string): boolean {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-deprecated
-    return doc.execCommand(command, false, value);
-  } catch {
-    return false;
-  }
 }
 
 async function copyToClipboard(doc: Document, text: string): Promise<boolean> {

@@ -1,9 +1,13 @@
+import comments from '@eslint-community/eslint-plugin-eslint-comments';
 import js from '@eslint/js';
 import prettier from 'eslint-config-prettier';
 import jestDom from 'eslint-plugin-jest-dom';
 import testingLibrary from 'eslint-plugin-testing-library';
 import unicorn from 'eslint-plugin-unicorn';
+import vitest from '@vitest/eslint-plugin';
 import tseslint from 'typescript-eslint';
+
+const COMMENTS = '@eslint-community/eslint-comments';
 
 const SCHEMAS = 'Reuse the schemas in messages.ts, providers.ts and languages.ts where they fit.';
 
@@ -44,6 +48,7 @@ export default tseslint.config(
   // The eval/ directory holds a Node script that runs the model eval against the real API, and
   // .claude/ holds the browser verification script: neither is extension code.
   { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'eval/*.mjs', '.claude/**'] },
+  { linterOptions: { reportUnusedDisableDirectives: 'error', reportUnusedInlineConfigs: 'error' } },
   js.configs.all,
   tseslint.configs.all,
   unicorn.configs.all,
@@ -137,6 +142,29 @@ export default tseslint.config(
     },
   },
   {
+    plugins: { [COMMENTS]: comments },
+    rules: {
+      ...Object.fromEntries(
+        Object.keys(comments.rules).map((name) => [`${COMMENTS}/${name}`, 'error']),
+      ),
+      // Rules that guard the tests cannot be turned off in a comment; change them here instead,
+      // where CI's oracle-guard job asks for the oracle-change label.
+      [`${COMMENTS}/no-restricted-disable`]: [
+        'error',
+        'vitest/*',
+        'testing-library/*',
+        'jest-dom/*',
+        `${COMMENTS}/*`,
+      ],
+      // Disable directives stay allowed, each with a reason (require-description); inline rule
+      // configuration (`/* eslint rule: off */`) and eslint-disable-line do not.
+      [`${COMMENTS}/no-use`]: [
+        'error',
+        { allow: ['eslint-disable', 'eslint-enable', 'eslint-disable-next-line'] },
+      ],
+    },
+  },
+  {
     files: ['src/**/*.ts'],
     rules: { 'no-restricted-syntax': ['error', ZOD_NAMESPACE_IMPORT, ...ZOD_VALIDATION] },
   },
@@ -144,6 +172,45 @@ export default tseslint.config(
     // The one module allowed to import Zod directly.
     files: ['src/zod.ts'],
     rules: { '@typescript-eslint/no-restricted-imports': 'off' },
+  },
+  {
+    // Keeps every test running: no .only, .skip, x/f prefixes or .todo placeholders, also in the
+    // shared test helpers and setup.
+    files: ['tests/**/*.ts'],
+    plugins: { vitest },
+    rules: {
+      'vitest/no-focused-tests': 'error',
+      'vitest/no-disabled-tests': 'error',
+      'vitest/warn-todo': 'error',
+    },
+  },
+  {
+    files: ['tests/**/*.test.ts'],
+    ...vitest.configs.all,
+    rules: {
+      ...vitest.configs.all.rules,
+      // Missing from configs.all: no .todo placeholders. With prefer-todo (in configs.all) an empty test
+      // is not allowed either.
+      'vitest/warn-todo': 'error',
+      'vitest/prefer-mock-return-shorthand': 'error',
+      // Kept with an option: the alertSays helper (optionspage.test.ts) asserts through findByRole and
+      // expect, so tests that call only alertSays still count as asserting.
+      'vitest/expect-expect': ['error', { assertFunctionNames: ['expect', 'alertSays'] }],
+      // Kept with an option: prefer-describe-function-title wants describe(fn) titles, which valid-title
+      // rejects by default as a title that is not a string.
+      'vitest/valid-title': ['error', { allowArguments: true }],
+      // Off: vitest.config.ts sets expect.requireAssertions, which fails every test that ran no expect.
+      // This rule would only add an expect.hasAssertions() line to tests with an expect in a callback or
+      // loop, which checks the same.
+      'vitest/prefer-expect-assertions': 'off',
+      // Off: contradicts require-hook, which this config enables. Shared setup and teardown (storage,
+      // stubbed globals, the DOM) must run in beforeEach/afterEach, and no-hooks bans those hooks.
+      'vitest/no-hooks': 'off',
+      // Off: the default limit of 5 expects per test is arbitrary. A test checks one behavior through
+      // several of its effects (field value, input event, selection, cache); splitting those tests
+      // would repeat the same setup without testing anything new.
+      'vitest/max-expects': 'off',
+    },
   },
   {
     files: ['tests/**/*.ts'],
@@ -163,13 +230,18 @@ export default tseslint.config(
         'error',
         { testIdPattern: '^[a-z0-9]+(-[a-z0-9]+)*$' },
       ],
-      // Wants a framework package instead of the plain DOM one; this project uses no framework.
+      // Off: wants a framework package (such as the React one) instead of the plain DOM package; this
+      // project uses no framework, so the DOM package is the right one.
       'testing-library/no-dom-import': 'off',
-      // Contradicts prefer-explicit-assert.
+      // Off: contradicts prefer-explicit-assert, which this config enables. That rule wants
+      // expect(getBy...).toBeInTheDocument(); this one bans exactly that.
       'testing-library/prefer-implicit-assert': 'off',
+      // Off: describe and it callbacks already use two of the three allowed levels, so building a mocked
+      // reply such as fix(text, key, fetchReturning(jsonResponse(toolUse(input)))) is too deep. Naming
+      // each step in a variable would make those tests longer and no clearer.
       'unicorn/max-nested-calls': 'off',
-      '@typescript-eslint/no-non-null-assertion': 'off',
-      // Test data and expected values are literals by nature.
+      // Off: test data and expected values (offsets, counts, status codes) are literals by nature;
+      // naming each one would hide the value the test checks.
       '@typescript-eslint/no-magic-numbers': 'off',
     },
   },

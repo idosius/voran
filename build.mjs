@@ -23,6 +23,9 @@ function firefoxManifest(base) {
         // Selected page text is sent to the chosen provider (Anthropic or OpenAI).
         data_collection_permissions: { required: ['websiteContent'] },
       },
+      // Only silences web-ext lint: Android knows data_collection_permissions from 142.
+      // Voran doesn't support Android (no context menus there).
+      gecko_android: { strict_min_version: '142.0' },
     },
   };
 }
@@ -38,7 +41,7 @@ function firefoxManifest(base) {
 @type {Target[]}
 */
 const targets = [
-  { name: 'chrome', esbuildTarget: 'chrome120', manifest: (base) => base },
+  { name: 'chrome', esbuildTarget: 'chrome148', manifest: (base) => base },
   { name: 'firefox', esbuildTarget: 'firefox140', manifest: firefoxManifest },
 ];
 

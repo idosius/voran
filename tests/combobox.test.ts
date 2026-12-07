@@ -26,19 +26,21 @@ function arrow(): HTMLElement {
 
 const state = { input: mount('lang') };
 
-beforeEach(() => {
-  state.input = mount('lang');
-  attachCombobox(state.input, OPTIONS);
-});
+describe(attachCombobox, () => {
+  beforeEach(() => {
+    state.input = mount('lang');
+    attachCombobox(state.input, OPTIONS);
+  });
 
-describe('attachCombobox', () => {
   it('cancels mousedown on the arrow and the options so the input keeps focus (Firefox)', async () => {
     const user = userEvent.setup();
     const input = screen.getByRole('combobox');
     await user.click(arrow());
     // Hold the button down: a later click handler could restore focus and hide a regression.
     await user.pointer({ keys: '[MouseLeft>]', target: arrow() });
+
     expect(input).toHaveFocus();
+
     await user.pointer('[/MouseLeft]');
     // That click closed the list, so open it again to reach an option.
     await user.click(arrow());
@@ -46,6 +48,7 @@ describe('attachCombobox', () => {
       keys: '[MouseLeft>]',
       target: screen.getByRole('option', { name: 'English' }),
     });
+
     expect(input).toHaveFocus();
     expect(screen.getByRole('listbox')).toBeVisible();
   });
@@ -60,15 +63,19 @@ describe('attachCombobox', () => {
     const user = userEvent.setup();
     await user.type(screen.getByRole('combobox'), 'English{Escape}');
     await user.click(arrow());
-    expect(visibleLabels()).toEqual(OPTIONS);
+
+    expect(visibleLabels()).toStrictEqual(OPTIONS);
     expect(screen.getByRole('option', { selected: true })).toHaveTextContent('English');
   });
 
   it('closes when the arrow is clicked again', async () => {
     const user = userEvent.setup();
     await user.click(arrow());
+
     expect(screen.getByRole('listbox')).toBeVisible();
+
     await user.click(arrow());
+
     expect(screen.getByRole('listbox', { hidden: true })).not.toBeVisible();
   });
 
@@ -76,15 +83,19 @@ describe('attachCombobox', () => {
     const user = userEvent.setup();
     const input = screen.getByRole('combobox');
     await user.type(input, 'deu');
-    expect(visibleLabels()).toEqual(['German — Deutsch']);
+
+    expect(visibleLabels()).toStrictEqual(['German — Deutsch']);
+
     await user.clear(input);
     await user.type(input, 'ελλ');
-    expect(visibleLabels()).toEqual(['Greek — Ελληνικά']);
+
+    expect(visibleLabels()).toStrictEqual(['Greek — Ελληνικά']);
   });
 
   it('closes when nothing matches', async () => {
     const user = userEvent.setup();
     await user.type(screen.getByRole('combobox'), 'zzz');
+
     expect(screen.getByRole('listbox', { hidden: true })).not.toBeVisible();
   });
 
@@ -97,8 +108,11 @@ describe('attachCombobox', () => {
     });
     await user.click(input);
     await user.keyboard('{ArrowDown}');
+
     expect(screen.getByRole('listbox')).toBeVisible();
+
     await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+
     expect(input).toHaveValue('English');
     expect(screen.getByRole('listbox', { hidden: true })).not.toBeVisible();
     expect(changed).toBe(1);
@@ -108,6 +122,7 @@ describe('attachCombobox', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('combobox'));
     await user.keyboard('{ArrowDown}{ArrowUp}');
+
     expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Greek — Ελληνικά');
   });
 
@@ -116,6 +131,7 @@ describe('attachCombobox', () => {
     await user.click(screen.getByRole('combobox'));
     await user.keyboard('{ArrowDown}');
     await user.click(screen.getByRole('option', { name: 'German — Deutsch' }));
+
     expect(screen.getByRole('combobox')).toHaveValue('German — Deutsch');
     expect(screen.getByRole('listbox', { hidden: true })).not.toBeVisible();
   });
@@ -125,11 +141,16 @@ describe('attachCombobox', () => {
     const input = screen.getByRole('combobox');
     await user.click(input);
     await user.keyboard('{ArrowDown}{Escape}');
+
     expect(screen.getByRole('listbox', { hidden: true })).not.toBeVisible();
+
     await user.keyboard('{Enter}');
+
     expect(input).toHaveValue('');
+
     await user.keyboard('{ArrowDown}');
     await user.tab();
+
     expect(screen.getByRole('listbox', { hidden: true })).not.toBeVisible();
   });
 
@@ -139,7 +160,8 @@ describe('attachCombobox', () => {
     document.addEventListener('keydown', pressed);
     await user.type(screen.getByRole('combobox'), '{Escape}');
     document.removeEventListener('keydown', pressed);
-    expect(pressed).toHaveBeenCalledOnce();
+
+    expect(pressed).toHaveBeenCalledExactlyOnceWith(expect.any(KeyboardEvent));
     expect(pressed.mock.calls[0]?.[0].defaultPrevented).toBe(false);
   });
 
@@ -147,12 +169,14 @@ describe('attachCombobox', () => {
     const user = userEvent.setup();
     await user.click(arrow());
     await user.click(screen.getByRole('listbox'));
+
     expect(screen.getByRole('combobox')).toHaveValue('');
     expect(screen.getByRole('listbox')).toBeVisible();
   });
 
   it('renders option text as text, not HTML', () => {
     attachCombobox(mount('x'), ['<b>bold</b>']);
+
     expect(screen.getByRole('option', { name: '<b>bold</b>', hidden: true })).toBeInTheDocument();
     expect(screen.queryByText('bold', { selector: 'b' })).not.toBeInTheDocument();
   });

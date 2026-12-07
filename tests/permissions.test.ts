@@ -17,9 +17,10 @@ function failingPermissions(): PermissionsApi {
   };
 }
 
-describe('hasApiAccess', () => {
+describe(hasApiAccess, () => {
   it('checks the API origin', async () => {
     const { api, contains } = fakePermissions(true);
+
     await expect(hasApiAccess(api, 'anthropic')).resolves.toBe(true);
     expect(contains).toHaveBeenCalledWith({ origins: [ANTHROPIC_ORIGIN] });
   });
@@ -33,21 +34,23 @@ describe('hasApiAccess', () => {
   });
 });
 
-describe('requireApiAccess', () => {
+describe(requireApiAccess, () => {
   it('resolves when access is granted', async () => {
     await expect(requireApiAccess(fakePermissions(true).api, 'anthropic')).resolves.toBeUndefined();
   });
 
   it('throws NoAccessError with a message pointing to the options page', async () => {
     const result = requireApiAccess(fakePermissions(false).api, 'anthropic');
+
     await expect(result).rejects.toBeInstanceOf(NoAccessError);
     await expect(result).rejects.toThrow(/options page/u);
   });
 });
 
-describe('requestApiAccess', () => {
+describe(requestApiAccess, () => {
   it('requests the API origin', async () => {
     const { api, request } = fakePermissions(true);
+
     await expect(requestApiAccess(api, 'anthropic')).resolves.toBe(true);
     expect(request).toHaveBeenCalledWith({ origins: [ANTHROPIC_ORIGIN] });
   });
@@ -61,11 +64,12 @@ describe('requestApiAccess', () => {
   });
 });
 
-describe('OpenAI access', () => {
+describe('openAI access', () => {
   it('checks and requests the OpenAI origin', async () => {
     const { api, contains, request } = fakePermissions(true);
     await hasApiAccess(api, 'openai');
     await requestApiAccess(api, 'openai');
+
     expect(contains).toHaveBeenCalledWith({ origins: ['https://api.openai.com/*'] });
     expect(request).toHaveBeenCalledWith({ origins: ['https://api.openai.com/*'] });
   });

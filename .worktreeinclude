@@ -1,0 +1,3 @@
+# Untracked files a fresh git worktree needs (copied by claude --worktree).
+.env
+.claude/settings.local.json

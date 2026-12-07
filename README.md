@@ -14,8 +14,8 @@ Works in Chrome, Firefox and other Chromium browsers like Edge, Brave, Opera and
 
 ## Requirements
 
-- Node.js 22 or newer
-- Chrome 123 or newer (or another Chromium browser based on version 123 or newer), or desktop Firefox 140 or newer
+- Node.js 26 or newer
+- Chrome 148 or newer (or another Chromium browser based on version 148 or newer), or desktop Firefox 140 or newer
 - An API key from Anthropic or OpenAI
 
 ## Install
@@ -124,7 +124,7 @@ Where to debug:
 
 ESLint runs with `--max-warnings 0`. `innerHTML`, `outerHTML` and `insertAdjacentHTML` are errors.
 
-`npm run lint:firefox` shows one warning you can ignore: `KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION`. Firefox for Android only supports `data_collection_permissions` from version 142, but Voran doesn't run on Android anyway (it has no context menus). So the manifest has no `gecko_android` entry and keeps desktop Firefox ESR 140 as the minimum.
+The Firefox manifest also has `gecko_android` with a minimum of 142, the first Firefox for Android version that supports `data_collection_permissions`. It's there only so `npm run lint:firefox` passes without warnings. Voran doesn't run on Android (Firefox for Android has no context menus), and desktop Firefox ESR 140 stays the minimum.
 
 ### Unit tests
 

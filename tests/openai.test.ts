@@ -62,15 +62,19 @@ describe('fixText with OpenAI', () => {
     const fetchMock = fetchReturning(functionCall('submit_correction', { segments }));
     const result = await fix('Die Kinder spielt.', fetchMock);
 
-    expect(result).toEqual({ fixed: 'Die Kinder spielen.', segments });
+    expect(result).toStrictEqual({ fixed: 'Die Kinder spielen.', segments });
+
     const [url, init] = fetchMock.mock.calls[0] ?? [];
+
     expect(url).toBe('https://api.openai.com/v1/responses');
     expect(init?.method).toBe('POST');
-    expect(init?.headers).toEqual({
+    expect(init?.headers).toStrictEqual({
       'content-type': 'application/json',
       authorization: 'Bearer sk-openai',
     });
+
     const body = sentBody(fetchMock);
+
     expect(body).toMatchObject({
       model: MODELS.openai,
       instructions: buildSystemPrompt(OPENAI),
@@ -89,18 +93,21 @@ describe('fixText with OpenAI', () => {
 
   it('treats segments without a correction as already correct', async () => {
     const result = await fix('Ich bin müde.', fetchReturning(unchanged('Ich bin müde.')));
-    expect(result).toEqual({ fixed: 'Ich bin müde.', segments: [] });
+
+    expect(result).toStrictEqual({ fixed: 'Ich bin müde.', segments: [] });
   });
 
   it('retries once on a plain answer, then rejects instead of calling the text correct', async () => {
     const fetchMock = fetchReturning(plainReply(), plainReply());
+
     await expect(fix('Gut.', fetchMock)).rejects.toThrow('Unexpected response from OpenAI.');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('forces the tool call on the retry and uses its answer', async () => {
     const fetchMock = fetchReturning(plainReply(), unchanged('Gut.'));
-    expect(await fix('Gut.', fetchMock)).toEqual({ fixed: 'Gut.', segments: [] });
+
+    await expect(fix('Gut.', fetchMock)).resolves.toStrictEqual({ fixed: 'Gut.', segments: [] });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(sentBody(fetchMock)['tool_choice']).toBe('auto');
     expect(sentBody(fetchMock, 1)['tool_choice']).toBe('required');
@@ -112,8 +119,12 @@ describe('fixText with OpenAI', () => {
       output: [{ type: 'message', content: [{ type: 'refusal', refusal: 'No.' }] }],
     };
     const fetchMock = fetchReturning(refusal);
+
     await expect(fix('a', fetchMock)).rejects.toThrow('Unexpected response from OpenAI.');
-    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      'https://api.openai.com/v1/responses',
+      expect.objectContaining({ method: 'POST' }),
+    );
   });
 
   it('reports output cut off by the token limit', async () => {
@@ -122,6 +133,7 @@ describe('fixText with OpenAI', () => {
       incomplete_details: { reason: 'max_output_tokens' },
       output: [],
     };
+
     await expect(fix('a', fetchReturning(body))).rejects.toThrow(/too long/u);
   });
 
@@ -132,6 +144,7 @@ describe('fixText with OpenAI', () => {
     ['incomplete for another reason', { status: 'incomplete', output: ['junk'] }],
   ])('rejects %s', async (_label, body) => {
     const result = fix('a', fetchReturning(body));
+
     await expect(result).rejects.toBeInstanceOf(CorrectionError);
     await expect(result).rejects.toThrow('Unexpected response from OpenAI.');
   });
@@ -156,7 +169,11 @@ describe('fixText with OpenAI', () => {
         },
       ],
     };
-    await expect(fix('a', fetchReturning(body))).resolves.toEqual({ fixed: 'a', segments: [] });
+
+    await expect(fix('a', fetchReturning(body))).resolves.toStrictEqual({
+      fixed: 'a',
+      segments: [],
+    });
   });
 
   it.each([
@@ -165,6 +182,7 @@ describe('fixText with OpenAI', () => {
     ['missing arguments', missingArguments],
   ])('retries %s once, then rejects instead of calling the text correct', async (_label, body) => {
     const fetchMock = fetchReturning(body, body);
+
     await expect(fix('a', fetchMock)).rejects.toThrow('Unexpected response from OpenAI.');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -174,11 +192,13 @@ describe('fixText with OpenAI', () => {
       functionCall('submit_correction', '{not json'),
       unchanged('Gut.'),
     );
-    expect(await fix('Gut.', fetchMock)).toEqual({ fixed: 'Gut.', segments: [] });
+
+    await expect(fix('Gut.', fetchMock)).resolves.toStrictEqual({ fixed: 'Gut.', segments: [] });
   });
 
   it('never sends an Anthropic key to OpenAI', async () => {
     const fetchMock = fetchReturning();
+
     await expect(fixText('a', 'sk-ant-api03-x', OPENAI, fetchMock)).rejects.toThrow(
       'This is an Anthropic API key. Enter your OpenAI key in the extension options.',
     );
@@ -189,6 +209,7 @@ describe('fixText with OpenAI', () => {
     'never sends the OpenAI key %s to Anthropic',
     async (key) => {
       const fetchMock = fetchReturning();
+
       await expect(fixText('a', key, SETTINGS, fetchMock)).rejects.toThrow(
         'This is an OpenAI API key. Enter your Anthropic key in the extension options.',
       );
@@ -198,6 +219,7 @@ describe('fixText with OpenAI', () => {
 
   it('explains a 429 for an account without credit', async () => {
     const body = { error: { code: 'insufficient_quota', message: 'quota' } };
+
     await expect(fix('a', fetchReturning(jsonResponse(body, 429)))).rejects.toThrow(
       'No OpenAI credit left. Check billing for your API key.',
     );

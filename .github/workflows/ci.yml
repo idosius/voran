@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.npm
+          key: npm-${{ hashFiles('package-lock.json') }}
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - run: npm run lint:firefox
+
+  # Protects the test oracle: a pull request may not delete test files or change CI, coverage,
+  # lint or agent-permission config unless a human adds the `oracle-change` label.
+  # ESLint (vitest/no-focused-tests, no-disabled-tests, warn-todo) rejects .only/.skip/.todo.
+  oracle-guard:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - name: Check for deleted tests or changed CI
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          ALLOWED: ${{ contains(github.event.pull_request.labels.*.name, 'oracle-change') }}
+        run: |
+          failed=0
+          deleted=$(git diff --name-only --diff-filter=D "$BASE"...HEAD -- tests)
+          if [ -n "$deleted" ]; then
+            printf 'Deleted test files:\n%s\n' "$deleted"; failed=1
+          fi
+          guarded=$(git diff --name-only "$BASE"...HEAD -- .github/workflows vitest.config.ts eslint.config.js tsconfig.json tsconfig.node.json .claude/settings.json)
+          if [ -n "$guarded" ]; then
+            printf 'Changed CI, test, lint or agent config:\n%s\n' "$guarded"; failed=1
+          fi
+          if [ "$failed" = 1 ] && [ "$ALLOWED" != true ]; then
+            echo "Add the 'oracle-change' label if this change is intended."
+            exit 1
+          fi

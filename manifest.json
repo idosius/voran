@@ -9,7 +9,7 @@
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
-  "minimum_chrome_version": "123",
+  "minimum_chrome_version": "148",
   "permissions": ["contextMenus", "storage", "scripting", "activeTab", "clipboardWrite"],
   "host_permissions": ["https://api.anthropic.com/*", "https://api.openai.com/*"],
   "background": { "service_worker": "background.js" },
