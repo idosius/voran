@@ -124,7 +124,7 @@ Where to debug:
 
 ESLint runs with `--max-warnings 0`. `innerHTML`, `outerHTML` and `insertAdjacentHTML` are errors.
 
-`npm run lint:firefox` shows one warning you can ignore: `KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION`. Firefox for Android only supports `data_collection_permissions` from version 142, but Voran doesn't run on Android anyway (it has no context menus). So the manifest has no `gecko_android` entry and keeps desktop Firefox ESR 140 as the minimum.
+The Firefox manifest also has `gecko_android` with a minimum of 142, the first Firefox for Android version that supports `data_collection_permissions`. It's there only so `npm run lint:firefox` passes without warnings. Voran doesn't run on Android (Firefox for Android has no context menus), and desktop Firefox ESR 140 stays the minimum.
 
 ### Unit tests
 
