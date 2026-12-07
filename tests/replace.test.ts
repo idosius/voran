@@ -373,7 +373,7 @@ describe('replace', () => {
       Object.defineProperty(document, 'execCommand', { value: exec, configurable: true });
 
       await expect(applyReplacement(document, target, 'Das ist gut')).resolves.toBe('replaced');
-      expect(exec).toHaveBeenCalledWith('delete', false);
+      expect(exec).toHaveBeenCalledWith('delete', false, undefined);
 
       Reflect.deleteProperty(document, 'execCommand');
     });

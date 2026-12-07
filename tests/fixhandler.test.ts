@@ -211,8 +211,8 @@ describe(sendStart, () => {
   it('rethrows a rejection that only looks like an Error', async () => {
     // Not an Error instance, so its message is not trusted.
     const lookalike: unknown = { message: 'Receiving end does not exist.' };
-    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the non-Error is the point
-    const fake = fakeTabs(async () => Promise.reject(lookalike));
+    const fake = fakeTabs(async () => Promise.resolve());
+    fake.sendMessage.mockRejectedValue(lookalike);
 
     await expect(sendStart(fake.tabs, 7, 0, message)).rejects.toBe(lookalike);
     expect(fake.injectContentScript).not.toHaveBeenCalled();

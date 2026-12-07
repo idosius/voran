@@ -250,20 +250,24 @@ export function planEdits(map: TextMap, fixed: string): Edit[] | null {
   return edits;
 }
 
-function editCommand(doc: Document, fixed: string): boolean {
+/**
+The document.execCommand method is deprecated but is the only way to edit text while keeping the page's undo stack and firing the events frameworks listen to. Returns false when unavailable.
+*/
+export function tryExecCommand(doc: Document, command: string, value?: string): boolean {
   try {
-    return runEditCommand(doc, fixed);
+    // The no-deprecated rule flags execCommand. The alternatives (Range edits, setRangeText)
+    // skip the page's undo stack and the beforeinput/input events editors such as ProseMirror
+    // or Lexical rely on, and no standard replacement exists yet. Remove the directive once one
+    // does.
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- only way to keep the page's undo stack
+    return doc.execCommand(command, false, value);
   } catch {
     return false;
   }
 }
 
-function runEditCommand(doc: Document, fixed: string): boolean {
-  /* eslint-disable @typescript-eslint/no-deprecated -- only way to keep the page's undo stack */
-  return fixed === ''
-    ? doc.execCommand('delete', false)
-    : doc.execCommand('insertText', false, fixed);
-  /* eslint-enable @typescript-eslint/no-deprecated -- end of the execCommand calls */
+function editCommand(doc: Document, fixed: string): boolean {
+  return fixed === '' ? tryExecCommand(doc, 'delete') : tryExecCommand(doc, 'insertText', fixed);
 }
 
 /**
