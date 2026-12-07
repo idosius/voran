@@ -9,7 +9,7 @@ import {
 } from '../src/messages';
 import * as z from '../src/zod';
 
-describe('startMessageSchema', () => {
+describe('start message schema', () => {
   it('validates shape', () => {
     expect(startMessageSchema.safeParse({ type: 'voran:start', selectionText: 'a' }).success).toBe(
       true,
@@ -20,7 +20,7 @@ describe('startMessageSchema', () => {
   });
 });
 
-describe('backgroundRequestSchema', () => {
+describe('background request schema', () => {
   it('validates shape', () => {
     expect(backgroundRequestSchema.safeParse({ type: 'voran:fix', text: 'a' }).success).toBe(true);
     expect(backgroundRequestSchema.safeParse({ type: 'voran:open-options' }).success).toBe(true);
@@ -30,9 +30,10 @@ describe('backgroundRequestSchema', () => {
   });
 });
 
-describe('segmentListSchema', () => {
+describe('segment list schema', () => {
   it('validates shape', () => {
     const change = { original: 'a', fixed: 'b', reason: 'r' };
+
     expect(segmentListSchema.safeParse([{ text: 'x' }, change]).success).toBe(true);
     expect(segmentListSchema.safeParse([]).success).toBe(true);
     expect(segmentListSchema.safeParse([{ original: 'a', fixed: 'b' }]).success).toBe(false);
@@ -45,11 +46,11 @@ describe('segmentListSchema', () => {
     expect(segmentListSchema.safeParse([{ text: 'k', original: undefined }]).success).toBe(false);
     expect(
       segmentListSchema.safeParse([{ text: 'k', original: 'a', fixed: 'b', reason: 'r' }]).data,
-    ).toEqual([{ original: 'a', fixed: 'b', reason: 'r' }]);
+    ).toStrictEqual([{ original: 'a', fixed: 'b', reason: 'r' }]);
   });
 });
 
-describe('fixResultSchema', () => {
+describe('fix result schema', () => {
   it('validates shape', () => {
     expect(fixResultSchema.safeParse({ fixed: 'a', segments: [] }).success).toBe(true);
     expect(fixResultSchema.safeParse({ fixed: 'a' }).success).toBe(false);
@@ -57,11 +58,14 @@ describe('fixResultSchema', () => {
   });
 });
 
-describe('fixResponseSchema', () => {
+describe('fix response schema', () => {
   it('validates shape', () => {
     const result = { fixed: 'a', segments: [] };
+
     expect(fixResponseSchema.safeParse({ ok: true, result }).success).toBe(true);
+
     const failure = { ok: false, error: 'x', needsOptions: true };
+
     expect(fixResponseSchema.safeParse(failure).success).toBe(true);
     expect(fixResponseSchema.safeParse({ ok: false, error: 'x' }).success).toBe(false);
     expect(fixResponseSchema.safeParse({ ok: true }).success).toBe(false);
@@ -71,7 +75,7 @@ describe('fixResponseSchema', () => {
 
 describe('tool JSON schemas', () => {
   it('describes the submit_correction arguments exactly as sent to the model', () => {
-    expect(buildTools()[0]?.schema).toEqual({
+    expect(buildTools()[0]?.schema).toStrictEqual({
       type: 'object',
       properties: {
         segments: {
@@ -101,6 +105,6 @@ describe('tool JSON schemas', () => {
   });
 
   it('drops the $schema key', () => {
-    expect(jsonSchemaOf(z.object({}))).toEqual({ type: 'object', properties: {} });
+    expect(jsonSchemaOf(z.object({}))).toStrictEqual({ type: 'object', properties: {} });
   });
 });

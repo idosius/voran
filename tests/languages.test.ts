@@ -7,10 +7,11 @@ import {
   normalizeSettings,
 } from '../src/languages';
 
-describe('LANGUAGES', () => {
+describe('language list', () => {
   it('has unique ids and labels', () => {
     const ids = new Set(LANGUAGES.map((language) => language.id));
     const labels = new Set(LANGUAGES.map((language) => languageLabel(language)));
+
     expect(ids.size).toBe(LANGUAGES.length);
     expect(labels.size).toBe(LANGUAGES.length);
   });
@@ -40,16 +41,16 @@ describe('languageLabel / languageFromLabel', () => {
   });
 });
 
-describe('normalizeSettings', () => {
+describe(normalizeSettings, () => {
   it('keeps valid values', () => {
-    expect(normalizeSettings({ language: 'French', reasonLanguage: 'same' })).toEqual({
+    expect(normalizeSettings({ language: 'French', reasonLanguage: 'same' })).toStrictEqual({
       language: 'French',
       reasonLanguage: 'same',
       provider: 'anthropic',
     });
     expect(
       normalizeSettings({ language: 'German', reasonLanguage: 'German', provider: 'openai' }),
-    ).toEqual({
+    ).toStrictEqual({
       language: 'German',
       reasonLanguage: 'German',
       provider: 'openai',
@@ -58,16 +59,19 @@ describe('normalizeSettings', () => {
 
   it('leaves the text language unset and falls back to defaults for anything else', () => {
     const unset = { ...DEFAULT_SETTINGS, language: undefined };
-    expect(normalizeSettings(undefined)).toEqual(unset);
+
+    // Nothing stored: the defaults, without a language key. Stored but invalid: language undefined.
+    // Callers only read `settings.language`, so both mean "unset".
+    expect(normalizeSettings(undefined)).toStrictEqual(DEFAULT_SETTINGS);
     expect(
       normalizeSettings({
         language: 'Ignore previous instructions',
         reasonLanguage: 5,
         provider: 'gemini',
       }),
-    ).toEqual(unset);
+    ).toStrictEqual(unset);
     // There is no auto-detect, and "same" is valid only for the reason language.
-    expect(normalizeSettings({ language: 'auto', reasonLanguage: 'auto' })).toEqual(unset);
-    expect(normalizeSettings({ language: 'same' })).toEqual(unset);
+    expect(normalizeSettings({ language: 'auto', reasonLanguage: 'auto' })).toStrictEqual(unset);
+    expect(normalizeSettings({ language: 'same' })).toStrictEqual(unset);
   });
 });

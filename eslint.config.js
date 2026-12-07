@@ -174,13 +174,42 @@ export default tseslint.config(
     rules: { '@typescript-eslint/no-restricted-imports': 'off' },
   },
   {
-    // Keeps every test running: no .only, .skip, x/f prefixes or .todo placeholders.
-    files: ['src/**/*.ts', 'tests/**/*.ts'],
+    // Keeps every test running: no .only, .skip, x/f prefixes or .todo placeholders, also in the
+    // shared test helpers and setup.
+    files: ['tests/**/*.ts'],
     plugins: { vitest },
     rules: {
       'vitest/no-focused-tests': 'error',
       'vitest/no-disabled-tests': 'error',
       'vitest/warn-todo': 'error',
+    },
+  },
+  {
+    files: ['tests/**/*.test.ts'],
+    ...vitest.configs.all,
+    rules: {
+      ...vitest.configs.all.rules,
+      // Missing from configs.all: no .todo placeholders. With prefer-todo (in configs.all) an empty test
+      // is not allowed either.
+      'vitest/warn-todo': 'error',
+      'vitest/prefer-mock-return-shorthand': 'error',
+      // Kept with an option: the alertSays helper (optionspage.test.ts) asserts through findByRole and
+      // expect, so tests that call only alertSays still count as asserting.
+      'vitest/expect-expect': ['error', { assertFunctionNames: ['expect', 'alertSays'] }],
+      // Kept with an option: prefer-describe-function-title wants describe(fn) titles, which valid-title
+      // rejects by default as a title that is not a string.
+      'vitest/valid-title': ['error', { allowArguments: true }],
+      // Off: vitest.config.ts sets expect.requireAssertions, which fails every test that ran no expect.
+      // This rule would only add an expect.hasAssertions() line to tests with an expect in a callback or
+      // loop, which checks the same.
+      'vitest/prefer-expect-assertions': 'off',
+      // Off: contradicts require-hook, which this config enables. Shared setup and teardown (storage,
+      // stubbed globals, the DOM) must run in beforeEach/afterEach, and no-hooks bans those hooks.
+      'vitest/no-hooks': 'off',
+      // Off: the default limit of 5 expects per test is arbitrary. A test checks one behavior through
+      // several of its effects (field value, input event, selection, cache); splitting those tests
+      // would repeat the same setup without testing anything new.
+      'vitest/max-expects': 'off',
     },
   },
   {
@@ -201,13 +230,18 @@ export default tseslint.config(
         'error',
         { testIdPattern: '^[a-z0-9]+(-[a-z0-9]+)*$' },
       ],
-      // Wants a framework package instead of the plain DOM one; this project uses no framework.
+      // Off: wants a framework package (such as the React one) instead of the plain DOM package; this
+      // project uses no framework, so the DOM package is the right one.
       'testing-library/no-dom-import': 'off',
-      // Contradicts prefer-explicit-assert.
+      // Off: contradicts prefer-explicit-assert, which this config enables. That rule wants
+      // expect(getBy...).toBeInTheDocument(); this one bans exactly that.
       'testing-library/prefer-implicit-assert': 'off',
+      // Off: describe and it callbacks already use two of the three allowed levels, so building a mocked
+      // reply such as fix(text, key, fetchReturning(jsonResponse(toolUse(input)))) is too deep. Naming
+      // each step in a variable would make those tests longer and no clearer.
       'unicorn/max-nested-calls': 'off',
-      '@typescript-eslint/no-non-null-assertion': 'off',
-      // Test data and expected values are literals by nature.
+      // Off: test data and expected values (offsets, counts, status codes) are literals by nature;
+      // naming each one would hide the value the test checks.
       '@typescript-eslint/no-magic-numbers': 'off',
     },
   },

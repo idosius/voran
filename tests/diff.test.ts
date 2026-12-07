@@ -8,13 +8,13 @@ function rebuild(segments: readonly DiffSegment[], skip: 'add' | 'remove'): stri
     .join('');
 }
 
-describe('inlineDiff', () => {
+describe(inlineDiff, () => {
   it('returns no segments for identical text', () => {
-    expect(inlineDiff('Hallo Welt', 'Hallo Welt')).toEqual([]);
+    expect(inlineDiff('Hallo Welt', 'Hallo Welt')).toStrictEqual([]);
   });
 
   it('marks only the changed word, leaving punctuation as equal text', () => {
-    expect(inlineDiff('Die Kinder spielt.', 'Die Kinder spielen.')).toEqual([
+    expect(inlineDiff('Die Kinder spielt.', 'Die Kinder spielen.')).toStrictEqual([
       { kind: 'equal', text: 'Die Kinder ' },
       { kind: 'remove', text: 'spielt' },
       { kind: 'add', text: 'spielen' },
@@ -23,7 +23,7 @@ describe('inlineDiff', () => {
   });
 
   it('keeps line breaks inside equal segments', () => {
-    expect(inlineDiff('eins\nzwei\ndrei', 'eins\nzwie\ndrei')).toEqual([
+    expect(inlineDiff('eins\nzwei\ndrei', 'eins\nzwie\ndrei')).toStrictEqual([
       { kind: 'equal', text: 'eins\n' },
       { kind: 'remove', text: 'zwei' },
       { kind: 'add', text: 'zwie' },
@@ -41,7 +41,8 @@ describe('inlineDiff', () => {
     ['Es ist schön.', 'Es ist schon.', 'schön', 'schon'],
   ])('replaces whole German words, not fragments: %j', (original, fixed, removed, added) => {
     const segments = inlineDiff(original, fixed).filter((segment) => segment.kind !== 'equal');
-    expect(segments).toEqual([
+
+    expect(segments).toStrictEqual([
       { kind: 'remove', text: removed },
       { kind: 'add', text: added },
     ]);
@@ -54,6 +55,7 @@ describe('inlineDiff', () => {
     ['a\n', 'b\n'],
   ])('reconstructs both texts from the segments: %j', (original, fixed) => {
     const segments = inlineDiff(original, fixed);
+
     expect(rebuild(segments, 'add')).toBe(original);
     expect(rebuild(segments, 'remove')).toBe(fixed);
   });
@@ -65,7 +67,8 @@ describe('inlineDiff in other scripts', () => {
     ['Η γάτα τρώει', 'Η γάτα τρώγει', 'τρώει', 'τρώγει'],
   ])('replaces whole words, not letters: %j', (original, fixed, removed, added) => {
     const changes = inlineDiff(original, fixed).filter((part) => part.kind !== 'equal');
-    expect(changes).toEqual([
+
+    expect(changes).toStrictEqual([
       { kind: 'remove', text: removed },
       { kind: 'add', text: added },
     ]);
@@ -75,7 +78,8 @@ describe('inlineDiff in other scripts', () => {
 describe('inlineDiff without spaces', () => {
   it('splits Chinese text into words', () => {
     const parts = inlineDiff('我喜欢苹果和香蕉', '我喜欢橙子和香蕉');
-    expect(parts.filter((part) => part.kind !== 'equal')).toEqual([
+
+    expect(parts.filter((part) => part.kind !== 'equal')).toStrictEqual([
       { kind: 'remove', text: '苹果' },
       { kind: 'add', text: '橙子' },
     ]);
