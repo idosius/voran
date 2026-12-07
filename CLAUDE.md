@@ -33,7 +33,6 @@ Flow: menu click (`background.ts`) -> `voran:start` to the clicked frame (inject
 
 ## Conventions
 
-- **Runtime validation uses Zod** (v4): every value from storage, messages or API replies goes through a schema (`safeParse`/`.catch`), never hand-written `typeof` guards. Reuse the schemas in `messages.ts` (segments, `FixResult`, messages), `providers.ts` (`providerIdSchema`, `apiKeySchema`), `languages.ts` (settings). Import as `import * as z from './zod'`, never from `'zod'` (lint-enforced): `src/zod.ts` sets `jitless` (no eval probe under extension CSP), and the namespace import lets esbuild drop unused Zod code such as locales. Exported schemas are annotated `z.ZodType<T>` (`isolatedDeclarations`); the TS interfaces stay the types. Object keys typed `z.unknown()` must be `.optional()` or a missing key fails the parse.
 - ESLint enables every rule (exceptions with reasons in `eslint.config.js`): explicit return types, no non-null assertions, `strict-boolean-expressions`, no `console`, no `innerHTML`/`outerHTML`/`insertAdjacentHTML` (use `createElement`/`textContent`).
 - tsconfig maximally strict: `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `erasableSyntaxOnly` (no enums/namespaces/parameter properties), `verbatimModuleSyntax` (`import type`), `isolatedDeclarations` (explicit exported types, incl. defaulted params). `tsconfig.node.json` (build/config files) drops `isolatedDeclarations` and keeps `skipLibCheck`.
 - Prettier: single quotes, width 100, trailing commas.

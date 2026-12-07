@@ -5,6 +5,41 @@ import testingLibrary from 'eslint-plugin-testing-library';
 import unicorn from 'eslint-plugin-unicorn';
 import tseslint from 'typescript-eslint';
 
+const SCHEMAS = 'Reuse the schemas in messages.ts, providers.ts and languages.ts where they fit.';
+
+// Import the src/zod.ts module as a namespace: it turns on jitless mode (no eval probe under the
+// extension CSP), and only the namespace form lets esbuild drop unused Zod code such as the
+// locales; `import { z }` keeps all of Zod.
+const ZOD_NAMESPACE_IMPORT = {
+  selector:
+    'ImportDeclaration[source.value=/^[.].*zod$/] > :matches(ImportSpecifier, ImportDefaultSpecifier)',
+  message: "Import Zod as a namespace: `import * as z from './zod'`.",
+};
+
+// Data from storage, messages and API replies is validated with Zod schemas, not hand-written guards.
+const ZOD_VALIDATION = [
+  {
+    // Feature detection (`typeof x === 'function'`) stays allowed.
+    selector: "BinaryExpression[right.value!='function'] > UnaryExpression.left[operator='typeof']",
+    message: `Validate unknown data with a Zod schema (safeParse/.catch), not typeof. ${SCHEMAS}`,
+  },
+  {
+    selector: "CallExpression[callee.object.name='Array'][callee.property.name='isArray']",
+    message: `Validate unknown data with a Zod schema (z.array), not Array.isArray. ${SCHEMAS}`,
+  },
+  {
+    selector:
+      ":function[returnType.typeAnnotation.type='TSTypePredicate'] > Identifier.params[typeAnnotation.typeAnnotation.type='TSUnknownKeyword']",
+    message: `Replace the type guard on unknown with a Zod schema. ${SCHEMAS}`,
+  },
+  {
+    // In Zod 4 a missing key fails z.unknown()/z.any() unless it is optional.
+    selector:
+      "Property > CallExpression.value[callee.object.name='z'][callee.property.name=/^(unknown|any)$/]",
+    message: 'Add .optional(): Zod 4 rejects a missing key typed z.unknown() or z.any().',
+  },
+];
+
 export default tseslint.config(
   // The eval/ directory holds a Node script that runs the model eval against the real API, not extension code.
   { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'eval/*.mjs'] },
@@ -25,6 +60,7 @@ export default tseslint.config(
         { property: 'outerHTML', message: 'Build DOM with createElement/textContent.' },
         { property: 'insertAdjacentHTML', message: 'Build DOM with createElement/textContent.' },
       ],
+      'no-restricted-syntax': ['error', ZOD_NAMESPACE_IMPORT],
       '@typescript-eslint/no-restricted-imports': [
         'error',
         {
@@ -97,6 +133,10 @@ export default tseslint.config(
       'unicorn/consistent-boolean-name': 'off',
       'unicorn/no-null': 'off',
     },
+  },
+  {
+    files: ['src/**/*.ts'],
+    rules: { 'no-restricted-syntax': ['error', ZOD_NAMESPACE_IMPORT, ...ZOD_VALIDATION] },
   },
   {
     // The one module allowed to import Zod directly.
