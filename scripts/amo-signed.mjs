@@ -5,8 +5,11 @@
 // Usage: node scripts/amo-signed.mjs <extension dir> <destination .xpi> <timeout seconds>
 // Reads the add-on id and version from the extension's manifest.json and the AMO API key from
 // AMO_JWT_ISSUER and AMO_JWT_SECRET.
+// Only a re-run (GITHUB_RUN_ATTEMPT above 1) picks up a version AMO already has: a re-run builds the
+// same commit, while a new push that keeps the version would ship an XPI built from older code.
 // Exit code: 0 when the signed file is downloaded, 3 when AMO has no such version (upload it with
-// `web-ext sign`), 1 when AMO rejected it, the wait timed out or a request failed.
+// `web-ext sign`), 1 when AMO rejected it, the version is from another commit, the wait timed out or
+// a request failed.
 
 import { createHmac, randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -56,7 +59,7 @@ function authorization() {
     exp: now + TOKEN_SECONDS,
   });
   const hmac = createHmac('sha256', process.env.AMO_JWT_SECRET ?? '');
-  const signature = hmac.update(`${header}.${claims}`).digest().toBase64(BASE64URL);
+  const signature = hmac.update(`${header}.${claims}`).digest('base64url');
   return `JWT ${header}.${claims}.${signature}`;
 }
 
@@ -88,11 +91,36 @@ async function findVersion(versionsUrl, version) {
   }
 }
 
+// Like findVersion, but null when the request fails before the deadline: a network error or an AMO
+// hiccup during the wait is retried.
+async function findVersionOrNull(versionsUrl, version, deadline) {
+  try {
+    return await findVersion(versionsUrl, version);
+  } catch (error) {
+    if (Date.now() > deadline) {
+      throw error;
+    }
+    process.stdout.write(`Checking AMO failed (${String(error)}); retrying...\n`);
+    return null;
+  }
+}
+
+function parseArguments() {
+  const [extensionDir = '', destination = '', timeout = ''] = process.argv.slice(ARGS);
+  const timeoutSeconds = Number(timeout);
+  if (extensionDir === '' || destination === '' || !(timeoutSeconds > 0)) {
+    throw new Error(
+      'Usage: node scripts/amo-signed.mjs <extension dir> <destination .xpi> <timeout seconds>',
+    );
+  }
+  return { extensionDir, destination, timeoutSeconds };
+}
+
 async function waitForSigned(versionsUrl, version, deadline) {
   for (;;) {
     // eslint-disable-next-line no-await-in-loop -- polls until AMO signs the version
-    const entry = await findVersion(versionsUrl, version);
-    const status = entry?.file?.status ?? 'missing';
+    const entry = await findVersionOrNull(versionsUrl, version, deadline);
+    const status = entry === null ? 'unknown' : (entry?.file?.status ?? 'missing');
     if (status === 'public' && entry?.file) {
       return entry.file.url;
     }
@@ -108,7 +136,7 @@ async function waitForSigned(versionsUrl, version, deadline) {
   }
 }
 
-const [extensionDir = '', destination = '', timeoutSeconds = '0'] = process.argv.slice(ARGS);
+const { extensionDir, destination, timeoutSeconds } = parseArguments();
 const manifest = manifestSchema.parse(
   JSON.parse(await readFile(`${extensionDir}/manifest.json`, 'utf8')),
 );
@@ -119,8 +147,12 @@ const versionsUrl = new URL(`addons/addon/${addonId}/versions/?filter=all_with_u
 if ((await findVersion(versionsUrl, version)) === undefined) {
   process.stdout.write(`AMO has no version ${version} yet.\n`);
   process.exitCode = NOT_UPLOADED;
+} else if (Number(process.env.GITHUB_RUN_ATTEMPT ?? '1') <= 1) {
+  throw new Error(
+    `AMO already has version ${version} from an earlier commit. Bump the version, or re-run the run that uploaded it.`,
+  );
 } else {
-  const deadline = Date.now() + Number(timeoutSeconds) * MS_PER_SECOND;
+  const deadline = Date.now() + timeoutSeconds * MS_PER_SECOND;
   const fileUrl = await waitForSigned(versionsUrl, version, deadline);
   const response = await amoFetch(fileUrl);
   if (!response.ok) {
