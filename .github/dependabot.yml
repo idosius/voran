@@ -4,9 +4,15 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    # package.json pins exact versions (.npmrc save-exact); "increase" keeps them exact on bumps.
+    versioning-strategy: increase
     cooldown:
       default-days: 7
     open-pull-requests-limit: 5
+    ignore:
+      # Types must match the oldest supported Node (engines >=22).
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
     groups:
       minor:
         update-types: [minor]
