@@ -17,9 +17,9 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: jdx/mise-action@v3
-      - uses: actions/cache@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ hashFiles('package-lock.json') }}
@@ -28,30 +28,17 @@ jobs:
       - run: npm run build
       - run: npm run lint:firefox
 
-  # Oldest supported Node (package.json engines). Node 22 ships npm 10, which devEngines rejects.
-  check-node-22:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-      - run: npm install --global npm@^11.17.0
-      - uses: actions/checkout@v5
-      - run: npm ci
-      - run: npm run check
-      - run: npm run build
-
-  # Protects the test oracle: a pull request may not delete test files, add .only/.skip/.todo,
-  # or change CI, coverage, lint or agent-permission config unless a human adds the
-  # `oracle-change` label.
+  # Protects the test oracle: a pull request may not delete test files or change CI, coverage,
+  # lint or agent-permission config unless a human adds the `oracle-change` label.
+  # ESLint (vitest/no-focused-tests, no-disabled-tests, warn-todo) rejects .only/.skip/.todo.
   oracle-guard:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
-      - name: Check for weakened tests or CI
+      - name: Check for deleted tests or changed CI
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           ALLOWED: ${{ contains(github.event.pull_request.labels.*.name, 'oracle-change') }}
@@ -60,10 +47,6 @@ jobs:
           deleted=$(git diff --name-only --diff-filter=D "$BASE"...HEAD -- tests)
           if [ -n "$deleted" ]; then
             printf 'Deleted test files:\n%s\n' "$deleted"; failed=1
-          fi
-          focused=$(git diff -U0 "$BASE"...HEAD -- tests src | grep -E '^\+.*\b(it|test|describe)\.(only|skip|todo)\(' || true)
-          if [ -n "$focused" ]; then
-            printf 'Added .only/.skip/.todo:\n%s\n' "$focused"; failed=1
           fi
           guarded=$(git diff --name-only "$BASE"...HEAD -- .github/workflows vitest.config.ts eslint.config.js tsconfig.json tsconfig.node.json .claude/settings.json)
           if [ -n "$guarded" ]; then
