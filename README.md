@@ -115,7 +115,7 @@ Notes:
 
 - The version lives only in `package.json`. `build.mjs` writes it into both manifests.
 - A push to `main` without a new version releases nothing.
-- Mozilla signs each version only once. If a release fails after signing, bump the version again.
+- Mozilla accepts each version only once. If a release fails after the upload to Mozilla, for example while waiting for approval, re-run the workflow: it waits for the version Mozilla already has and downloads it instead of uploading it again. A run that fails keeps the Chrome and source zips as a workflow artifact.
 - Firefox installs update themselves from the latest release's `updates.json`. Chrome users reinstall by hand.
 - The workflow needs the repository secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` (an addons.mozilla.org API key).
 
