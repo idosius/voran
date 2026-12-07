@@ -38,7 +38,7 @@ function firefoxManifest(base) {
 @type {Target[]}
 */
 const targets = [
-  { name: 'chrome', esbuildTarget: 'chrome120', manifest: (base) => base },
+  { name: 'chrome', esbuildTarget: 'chrome148', manifest: (base) => base },
   { name: 'firefox', esbuildTarget: 'firefox140', manifest: firefoxManifest },
 ];
 
