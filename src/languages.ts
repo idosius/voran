@@ -118,9 +118,11 @@ const storedSettingsSchema = z.object({
   provider: z.catch(providerIdSchema, DEFAULT_SETTINGS.provider),
 });
 
+const settingsOrDefaultsSchema = z.catch(storedSettingsSchema, storedSettingsSchema.parse({}));
+
 /**
 Validates stored values, so arbitrary stored text never reaches the prompt. A text language that is not a known language is undefined: the user must pick one. Other settings fall back to their defaults.
 */
 export function normalizeSettings(raw: unknown): StoredSettings {
-  return z.catch(storedSettingsSchema, storedSettingsSchema.parse({})).parse(raw);
+  return settingsOrDefaultsSchema.parse(raw);
 }

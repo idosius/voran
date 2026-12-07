@@ -109,6 +109,8 @@ const plainSegmentSchema = z.union([unchangedSegmentSchema, changedSegmentSchema
 
 const segmentsInputJsonSchema = jsonSchemaOf(z.object({ segments: z.array(plainSegmentSchema) }));
 
+const emptyJsonSchema = jsonSchemaOf(z.object({}));
+
 export function buildTools(): readonly Tool[] {
   return [
     {
@@ -119,7 +121,7 @@ export function buildTools(): readonly Tool[] {
     {
       name: CONFIRM_TOOL_NAME,
       description: 'Call when the text is already entirely correct and needs no changes.',
-      schema: jsonSchemaOf(z.object({})),
+      schema: emptyJsonSchema,
     },
   ];
 }
