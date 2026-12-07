@@ -10,8 +10,9 @@
   },
   "scripts": {
     "build": "node build.mjs",
+    "build:release": "node build.mjs --release",
     "watch": "node build.mjs --watch",
-    "lint:firefox": "web-ext lint --source-dir dist/firefox",
+    "lint:firefox": "web-ext lint --self-hosted --source-dir dist/firefox",
     "start:firefox": "web-ext run --source-dir dist/firefox --url about:debugging#/runtime/this-firefox",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "lint": "eslint . --max-warnings 0",

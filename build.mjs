@@ -3,6 +3,11 @@ import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import process from 'node:process';
 
 const watch = process.argv.includes('--watch');
+// Release build: minified, no sourcemaps (they would ship inside the zip).
+const release = process.argv.includes('--release');
+
+// Signed self-hosted installs check this file for updates (written by the release workflow).
+const UPDATE_URL = 'https://github.com/idosius/voran/releases/latest/download/updates.json';
 
 /**
 Firefox runs the background script as an event page and needs an add-on ID.
@@ -18,6 +23,7 @@ function firefoxManifest(base) {
     browser_specific_settings: {
       gecko: {
         id: 'voran@voran',
+        update_url: UPDATE_URL,
         // First version (ESR 140) that knows data_collection_permissions.
         strict_min_version: '140.0',
         // Selected page text is sent to the chosen provider (Anthropic or OpenAI).
@@ -60,7 +66,8 @@ function options(target) {
     bundle: true,
     format: 'iife',
     target: target.esbuildTarget,
-    sourcemap: true,
+    minify: release,
+    sourcemap: !release,
     logLevel: 'info',
   };
 }
@@ -77,9 +84,14 @@ async function copyStatic(target) {
   @type {Record<string, unknown>}
   */
   const base = JSON.parse(await readFile('manifest.json', 'utf8'));
+  // The only version lives in package.json; `npm version` bumps it.
+  /**
+  @type {{ version: string }}
+  */
+  const { version } = JSON.parse(await readFile('package.json', 'utf8'));
   await writeFile(
     `${outdir}/manifest.json`,
-    `${JSON.stringify(target.manifest(base), null, JSON_INDENT)}\n`,
+    `${JSON.stringify(target.manifest({ ...base, version }), null, JSON_INDENT)}\n`,
   );
   await cp('src/options.html', `${outdir}/options.html`);
   await cp('icons', `${outdir}/icons`, {

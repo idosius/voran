@@ -12,33 +12,34 @@ Works in Chrome, Firefox and other Chromium browsers like Edge, Brave, Opera and
 
 - Chrome 148 or newer (or another Chromium browser based on version 148 or newer), or desktop Firefox 140 or newer
 - An API key from Anthropic or OpenAI. Your provider bills each check to your account.
-- Node.js 26 or newer, to build the extension
+- Only to build it yourself: Node.js 26 or newer
 
 ## Install
 
-Voran isn't in the Chrome Web Store or on addons.mozilla.org yet, so you build it from source.
-
-### Build the extension
-
-```sh
-npm install
-npm run build
-```
-
-This creates one folder per browser: `dist/chrome/` and `dist/firefox/`.
-
-### Chrome and other Chromium browsers
-
-1. Open the extensions page (`chrome://extensions` in Chrome, `edge://extensions` in Edge, `brave://extensions` in Brave) and turn on **Developer mode**.
-2. Click **Load unpacked** and pick the `dist/chrome/` folder.
-
-Voran is tested in Chrome. Other Chromium browsers should work too.
+Download Voran from the [latest release](https://github.com/idosius/voran/releases/latest). No build needed.
 
 ### Firefox
 
-Run `npm run start:firefox`. This opens a fresh Firefox profile with Voran already loaded.
+Click `voran-firefox-<version>.xpi` on the release page and confirm when Firefox asks to add Voran. The add-on is signed by Mozilla, stays installed after a restart, and updates itself when a new release comes out.
 
-Or load it into your own Firefox: open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and pick `dist/firefox/manifest.json`. Firefox removes temporary add-ons when it restarts.
+### Chrome and other Chromium browsers
+
+1. Download `voran-chrome-<version>.zip` and unzip it into a folder you'll keep (Chrome loads Voran from there, so don't delete it).
+2. Open the extensions page (`chrome://extensions` in Chrome, `edge://extensions` in Edge, `brave://extensions` in Brave) and turn on **Developer mode**.
+3. Click **Load unpacked** and pick the unzipped folder.
+
+Chrome doesn't update an unpacked extension. To update, unzip the new release over the same folder and click the reload icon on Voran's card.
+
+Voran is tested in Chrome. Other Chromium browsers should work too.
+
+### Build from source
+
+```sh
+npm ci
+npm run build
+```
+
+This creates one folder per browser: `dist/chrome/` and `dist/firefox/`. Load `dist/chrome/` with **Load unpacked** as above. For Firefox, run `npm run start:firefox` (a fresh Firefox profile with Voran loaded), or open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and pick `dist/firefox/manifest.json`. Firefox removes temporary add-ons when it restarts.
 
 ## Setup
 
@@ -98,11 +99,25 @@ Where to debug:
 | `npm run format:check` | Prettier (`npm run format` to fix)                                  |
 | `npm test`             | Vitest with happy-dom and coverage thresholds                       |
 | `npm run check`        | All of the above                                                    |
-| `npm run lint:firefox` | `web-ext lint` on `dist/firefox/` (build first)                     |
+| `npm run lint:firefox` | `web-ext lint --self-hosted` on `dist/firefox/` (build first)       |
 
 ESLint runs with `--max-warnings 0`. `innerHTML`, `outerHTML` and `insertAdjacentHTML` are errors.
 
 For the browser check and the manual checklist, see [TESTING.md](TESTING.md).
+
+### Releasing
+
+1. On a new branch, run `npm version patch` (or `minor`, `major`). It bumps the version in `package.json` and the lockfile, without a tag.
+2. Commit, push and open a pull request.
+3. Merge it. `.github/workflows/release.yml` runs the checks, builds, signs the Firefox add-on, then creates the tag `v<version>` and a GitHub release with the Chrome zip, the signed Firefox `.xpi`, the source zip and `updates.json`.
+
+Notes:
+
+- The version lives only in `package.json`. `build.mjs` writes it into both manifests.
+- A push to `main` without a new version releases nothing.
+- Mozilla signs each version only once. If a release fails after signing, bump the version again.
+- Firefox installs update themselves from the latest release's `updates.json`. Chrome users reinstall by hand.
+- The workflow needs the repository secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` (an addons.mozilla.org API key).
 
 For how the Firefox manifest is built, see [CONTRIBUTING.md](CONTRIBUTING.md#firefox-manifest).
 

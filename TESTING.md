@@ -42,4 +42,5 @@ Make an HTML file with a `<textarea>`, an `<input>`, a `<div contenteditable>` a
 - [ ] Reduced motion (system setting): the pending spinner turns slowly instead of stopping.
 - [ ] Options: typing an API key does not make the browser offer to save a password.
 - [ ] Fresh install: the options page opens by itself.
+- [ ] Release build (`npm run build:release`): same checks pass; `dist/` has no `.map` files.
 - [ ] API access: revoke "Access your data for api.anthropic.com" in `about:addons` > Voran > Permissions (Firefox). Voran shows an error with an **Open options** button; an already-open options page shows **Allow access to api.anthropic.com** without reloading. Dismissing the prompt shows "Permission was not given."; granting hides the button and corrections work again. Cached text and text without letters still give their normal result while access is revoked.

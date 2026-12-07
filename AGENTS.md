@@ -6,9 +6,10 @@ Voran: Chrome + Firefox extension (Manifest V3, TypeScript, no framework, one so
 
 ```sh
 npm run build          # esbuild -> dist/chrome, dist/firefox
+npm run build:release  # minified, no sourcemaps (what releases ship)
 npm run watch          # rebuild on change (manifest.json, options.html copied only at start)
 npm run start:firefox  # web-ext run with dist/firefox, auto-reload
-npm run lint:firefox   # web-ext lint (build first)
+npm run lint:firefox   # web-ext lint --self-hosted (build first)
 npm run check          # typecheck + lint (--max-warnings 0) + format:check + test (with coverage)
 npx vitest run tests/diff.test.ts   # one file; -t "name" for one test
 node eval/run.mjs --fake perfect    # free eval self-check (must fail)
@@ -42,6 +43,7 @@ Flow: menu click (`background.ts`) -> `voran:start` to the clicked frame (inject
 ## Boundaries (never without an explicit request)
 
 - No publishing: never upload to the Chrome Web Store or addons.mozilla.org, never create tags or GitHub releases.
+- Releases: `.github/workflows/release.yml` tags, signs on AMO (unlisted) and publishes when a push to `main` carries a version with no `v<version>` tag yet. The version lives only in `package.json` (`build.mjs` injects it into the manifests); never bump it (`npm version`) unless asked to prepare a release.
 - No changes to GitHub settings, secrets or branch protection.
 - Paid API calls: `node eval/run.mjs` without `--fake` spends real money on live APIs; run it only when asked.
 
