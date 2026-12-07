@@ -323,11 +323,9 @@ export async function fixText(
 }
 
 /**
-OpenAI answers an account without credit with HTTP 429 too, but retrying never helps there.
-*/
-/**
-Whether an error response says the account has no credit or quota left (OpenAI answers 429 with
-code `insufficient_quota`).
+Whether an error response says the account has no credit or quota left. OpenAI answers an account
+without credit with HTTP 429 and code `insufficient_quota`, but unlike a rate limit, retrying never
+helps there.
 */
 export async function isOutOfQuota(response: Response): Promise<boolean> {
   if (response.status !== HTTP_TOO_MANY_REQUESTS) {

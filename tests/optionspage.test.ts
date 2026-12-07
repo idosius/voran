@@ -626,7 +626,7 @@ describe('test key', () => {
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
-  it('shows Testing… while waiting and drops a result for a key edited meanwhile', async () => {
+  it('shows Testing… while waiting and drops a test for a key edited meanwhile', async () => {
     const user = userEvent.setup();
     const pending = Promise.withResolvers<KeyCheck>();
     await open({ stored: { apiKey: 'sk-ant-1' }, checkKey: async () => pending.promise });
@@ -635,12 +635,54 @@ describe('test key', () => {
     expect(testButton()).toHaveTextContent('Testing…');
     expect(testButton()).toBeDisabled();
     await user.type(screen.getByLabelText('Your Anthropic API key (required)'), '2');
-    pending.resolve(WORKS);
-    await waitFor(() => {
-      expect(testButton()).toBeEnabled();
-    });
+    // The edited key can be tested at once, without waiting for the old test.
+    expect(testButton()).toBeEnabled();
     expect(testButton()).toHaveTextContent('Test key');
+    pending.resolve(WORKS);
+    await pending.promise;
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('drops a running test when the provider changes', async () => {
+    const user = userEvent.setup();
+    const pending = Promise.withResolvers<KeyCheck>();
+    await open({
+      stored: { apiKey: 'sk-ant-1', apiKeyOpenai: 'sk-proj-2' },
+      checkKey: async () => pending.promise,
+    });
+
+    await user.click(testButton());
+    expect(testButton()).toBeDisabled();
+    await user.selectOptions(providerSelect(), 'OpenAI');
+    expect(testButton()).toBeEnabled();
+    expect(testButton()).toHaveTextContent('Test key');
+    pending.resolve(WORKS);
+    await pending.promise;
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('shows only the latest test result when an older test answers last', async () => {
+    const user = userEvent.setup();
+    const first = Promise.withResolvers<KeyCheck>();
+    const second = Promise.withResolvers<KeyCheck>();
+    const checkKey = vi
+      .fn<CheckKey>()
+      .mockImplementationOnce(async () => first.promise)
+      .mockImplementationOnce(async () => second.promise);
+    await open({ stored: { apiKey: 'sk-ant-1' }, checkKey });
+    const keyField = screen.getByLabelText('Your Anthropic API key (required)');
+
+    await user.click(testButton());
+    await user.type(keyField, '2');
+    await user.click(testButton());
+    second.resolve(WORKS);
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('works');
+    });
+    first.resolve({ ok: false, message: 'Old key rejected.' });
+    await first.promise;
+    expect(screen.getByRole('status')).toHaveTextContent('works');
+    expect(checkKey).toHaveBeenLastCalledWith('anthropic', 'sk-ant-12');
   });
 
   it('asks for API access first when it is missing', async () => {

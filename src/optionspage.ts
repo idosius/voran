@@ -146,6 +146,9 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
   const edited = new Set<HTMLElement>();
   // Last known API access per provider; missing until checked.
   const hasAccess: Partial<Record<ProviderId, boolean>> = {};
+  // Counts key tests; a test whose number is no longer current was overtaken (new test, key edited
+  // or provider switched) and must not show its result or touch the button.
+  const keyTest = { current: 0 };
 
   function selectedProvider(): ProviderId {
     return isProviderId(providerSelect.value) ? providerSelect.value : DEFAULT_PROVIDER;
@@ -166,7 +169,7 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
     keyLink.href = info.keyUrl;
     accessText.textContent = `To check text, Voran needs permission to connect to ${info.host}.`;
     grantAccess.textContent = `Allow access to ${info.host}`;
-    showKeyCheck(undefined);
+    cancelKeyTest();
     void showAccess();
   }
 
@@ -192,20 +195,38 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
   // missing: asking for access already granted resolves at once, without a prompt.
   async function testCurrentKey(): Promise<void> {
     const { provider } = shown;
+    keyTest.current += 1;
+    const id = keyTest.current;
     showKeyCheck(undefined);
     testKey.disabled = true;
     testKey.textContent = 'Testing…';
+    let result: KeyCheck;
     try {
-      showKeyCheck(await runKeyTest(provider));
+      result = await runKeyTest(provider);
     } catch {
-      showKeyCheck({ ok: false, message: 'The test failed. Try again.' });
+      result = { ok: false, message: 'The test failed. Try again.' };
     }
+    if (id !== keyTest.current) {
+      return;
+    }
+    showKeyCheck(result);
+    resetTestButton();
+  }
+
+  // Drops a running key test and its result, so the button works again at once for the new key.
+  function cancelKeyTest(): void {
+    keyTest.current += 1;
+    showKeyCheck(undefined);
+    resetTestButton();
+  }
+
+  function resetTestButton(): void {
     testKey.disabled = false;
     testKey.textContent = 'Test key';
   }
 
-  // The result to show for testing the key of `provider`, or undefined when it no longer applies.
-  async function runKeyTest(provider: ProviderId): Promise<KeyCheck | undefined> {
+  // The result of testing the key of `provider`.
+  async function runKeyTest(provider: ProviderId): Promise<KeyCheck> {
     if (hasAccess[provider] !== true) {
       const granted = await requestApiAccess(permissions, provider);
       void showAccess();
@@ -213,10 +234,7 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
         return { ok: false, message: NO_PERMISSION };
       }
     }
-    const tested = keys[provider];
-    const result = await checkKey(provider, tested);
-    // A key edited or a provider switched meanwhile: this result is not about the shown key.
-    return shown.provider === provider && keys[provider] === tested ? result : undefined;
+    return checkKey(provider, keys[provider]);
   }
 
   // The user can withhold API access (Chrome site access setting, Firefox about:addons), also while
@@ -371,7 +389,7 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
   });
   input.addEventListener('input', () => {
     keys[shown.provider] = input.value;
-    showKeyCheck(undefined);
+    cancelKeyTest();
     // The missing-key error goes as soon as there is a key; a new one waits for the next save.
     if (input.value.trim() !== '') {
       showFieldError(input, keyError, undefined);
