@@ -22,10 +22,10 @@ interface Entry {
   readonly result: FixResult;
 }
 
-const entrySchema: z.ZodType<Entry> = z.object({ key: z.string(), result: fixResultSchema });
+const entrySchema: z.ZodMiniType<Entry> = z.object({ key: z.string(), result: fixResultSchema });
 
 // Entries are checked one by one, so a single unreadable entry does not discard the rest.
-const storedEntriesSchema = z.array(z.unknown()).catch([]);
+const storedEntriesSchema = z.catch(z.array(z.unknown()), []);
 
 async function cacheKey(text: string, settings: Settings): Promise<string> {
   // The model and settings are part of the key: a change to either must not serve an old answer.

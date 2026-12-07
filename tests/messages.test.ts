@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { buildTools, jsonSchemaOf } from '../src/correction';
 import {
   backgroundRequestSchema,
+  fixResponseSchema,
   fixResultSchema,
-  jsonSchemaOf,
   segmentListSchema,
-  segmentsInputJsonSchema,
   startMessageSchema,
 } from '../src/messages';
 import * as z from '../src/zod';
@@ -42,6 +42,7 @@ describe('segmentListSchema', () => {
 
   it('rejects objects that mix both segment shapes', () => {
     expect(segmentListSchema.safeParse([{ text: 'k', original: 'a' }]).success).toBe(false);
+    expect(segmentListSchema.safeParse([{ text: 'k', original: undefined }]).success).toBe(false);
     expect(
       segmentListSchema.safeParse([{ text: 'k', original: 'a', fixed: 'b', reason: 'r' }]).data,
     ).toEqual([{ original: 'a', fixed: 'b', reason: 'r' }]);
@@ -56,9 +57,21 @@ describe('fixResultSchema', () => {
   });
 });
 
+describe('fixResponseSchema', () => {
+  it('validates shape', () => {
+    const result = { fixed: 'a', segments: [] };
+    expect(fixResponseSchema.safeParse({ ok: true, result }).success).toBe(true);
+    const failure = { ok: false, error: 'x', needsOptions: true };
+    expect(fixResponseSchema.safeParse(failure).success).toBe(true);
+    expect(fixResponseSchema.safeParse({ ok: false, error: 'x' }).success).toBe(false);
+    expect(fixResponseSchema.safeParse({ ok: true }).success).toBe(false);
+    expect(fixResponseSchema.safeParse(undefined).success).toBe(false);
+  });
+});
+
 describe('tool JSON schemas', () => {
   it('describes the submit_correction arguments exactly as sent to the model', () => {
-    expect(segmentsInputJsonSchema).toEqual({
+    expect(buildTools()[0]?.schema).toEqual({
       type: 'object',
       properties: {
         segments: {

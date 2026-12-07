@@ -30,7 +30,7 @@ function openaiBody(request: CorrectionRequest): unknown {
   };
 }
 
-const bodySchema = z.object({ status: z.unknown().optional(), output: z.unknown().optional() });
+const bodySchema = z.object({ status: z.optional(z.unknown()), output: z.optional(z.unknown()) });
 
 const truncatedSchema = z.object({
   status: z.literal('incomplete'),
@@ -42,7 +42,7 @@ const outputSchema = z.array(z.unknown());
 const functionCallSchema = z.object({
   type: z.literal('function_call'),
   name: z.string(),
-  arguments: z.unknown().optional(),
+  arguments: z.optional(z.unknown()),
 });
 
 const refusalPartSchema = z.object({ type: z.literal('refusal') });
@@ -51,7 +51,7 @@ const refusalSchema = z.object({
   type: z.literal('message'),
   content: z
     .array(z.unknown())
-    .refine((parts) => parts.some((part) => refusalPartSchema.safeParse(part).success)),
+    .check(z.refine((parts) => parts.some((part) => refusalPartSchema.safeParse(part).success))),
 });
 
 function parseArguments(value: unknown): unknown {

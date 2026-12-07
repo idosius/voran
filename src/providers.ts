@@ -42,12 +42,12 @@ export const PROVIDERS: readonly ProviderInfo[] = Object.values(PROVIDER_INFO);
 
 export const DEFAULT_PROVIDER: ProviderId = 'anthropic';
 
-export const providerIdSchema: z.ZodType<ProviderId> = z.enum(['anthropic', 'openai']);
+export const providerIdSchema: z.ZodMiniType<ProviderId> = z.enum(['anthropic', 'openai']);
 
 /**
 A stored API key: a non-empty string.
 */
-export const apiKeySchema: z.ZodType<string> = z.string().min(1);
+export const apiKeySchema: z.ZodMiniType<string> = z.string().check(z.minLength(1));
 
 /**
 The other provider an API key evidently belongs to, judged by its prefix, so a key is never sent to

@@ -33,26 +33,40 @@ export type FixResponse =
   | { readonly ok: true; readonly result: FixResult }
   | { readonly ok: false; readonly error: string; readonly needsOptions: boolean };
 
-const unchangedSegmentSchema = z.object({ text: z.string() });
+/**
+Plain segment shapes, unchanged piece first: also the source of the tool JSON Schema.
+*/
+export const unchangedSegmentSchema: z.ZodMiniObject<{ text: z.ZodMiniString }> = z.object({
+  text: z.string(),
+});
 
-const changedSegmentSchema = z.object({
+export const changedSegmentSchema: z.ZodMiniObject<{
+  original: z.ZodMiniString;
+  fixed: z.ZodMiniString;
+  reason: z.ZodMiniString;
+}> = z.object({
   original: z.string(),
   fixed: z.string(),
   reason: z.string(),
+});
+
+// An unchanged piece that has no `original` key at all, not even `original: undefined`.
+const onlyUnchangedSegmentSchema = z.extend(unchangedSegmentSchema, {
+  original: z.exactOptional(z.never()),
 });
 
 /**
 Validates one segment. A value with an `original` key must be a complete correction: it is never
 read as an unchanged piece. Unknown keys are dropped.
 */
-export const segmentSchema: z.ZodType<Segment> = z.union([
+export const segmentSchema: z.ZodMiniType<Segment> = z.union([
   changedSegmentSchema,
-  unchangedSegmentSchema.extend({ original: z.never().optional() }),
+  onlyUnchangedSegmentSchema,
 ]);
 
-export const segmentListSchema: z.ZodType<Segment[]> = z.array(segmentSchema);
+export const segmentListSchema: z.ZodMiniType<Segment[]> = z.array(segmentSchema);
 
-export const fixResultSchema: z.ZodType<FixResult> = z.object({
+export const fixResultSchema: z.ZodMiniType<FixResult> = z.object({
   fixed: z.string(),
   segments: segmentListSchema,
 });
@@ -60,36 +74,26 @@ export const fixResultSchema: z.ZodType<FixResult> = z.object({
 /**
 Arguments of the `submit_correction` tool.
 */
-export const segmentsInputSchema: z.ZodType<{ segments: Segment[] }> = z.object({
+export const segmentsInputSchema: z.ZodMiniType<{ segments: Segment[] }> = z.object({
   segments: segmentListSchema,
 });
 
-/**
-JSON Schema of the `submit_correction` arguments, as the model sees it. Built from the plain segment
-shapes, unchanged pieces first, without the parse-only guard against mixed shapes.
-*/
-const plainSegmentSchema = z.union([unchangedSegmentSchema, changedSegmentSchema]);
-
-export const segmentsInputJsonSchema: Record<string, unknown> = jsonSchemaOf(
-  z.object({ segments: z.array(plainSegmentSchema) }),
-);
-
-/**
-JSON Schema for tool arguments: the input shape, without the `$schema` key, which the APIs do not need.
-*/
-export function jsonSchemaOf(schema: z.ZodType): Record<string, unknown> {
-  const json = z.toJSONSchema(schema, { io: 'input' });
-  return Object.fromEntries(Object.entries(json).filter(([key]) => key !== '$schema'));
-}
-
-export const startMessageSchema: z.ZodType<StartMessage> = z.object({
+export const startMessageSchema: z.ZodMiniType<StartMessage> = z.object({
   type: z.literal('voran:start'),
   selectionText: z.string(),
 });
 
-export const backgroundRequestSchema: z.ZodType<BackgroundRequest> = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('voran:fix'), text: z.string() }),
-  z.object({ type: z.literal('voran:open-options') }),
+export const backgroundRequestSchema: z.ZodMiniType<BackgroundRequest> = z.discriminatedUnion(
+  'type',
+  [
+    z.object({ type: z.literal('voran:fix'), text: z.string() }),
+    z.object({ type: z.literal('voran:open-options') }),
+  ],
+);
+
+export const fixResponseSchema: z.ZodMiniType<FixResponse> = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), result: fixResultSchema }),
+  z.object({ ok: z.literal(false), error: z.string(), needsOptions: z.boolean() }),
 ]);
 
 export function isChangedSegment(value: Segment): value is ChangedSegment {

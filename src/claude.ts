@@ -29,8 +29,8 @@ function anthropicBody(request: CorrectionRequest): unknown {
 }
 
 const bodySchema = z.object({
-  stop_reason: z.unknown().optional(),
-  content: z.unknown().optional(),
+  stop_reason: z.optional(z.unknown()),
+  content: z.optional(z.unknown()),
 });
 
 const contentSchema = z.array(z.unknown());
@@ -38,7 +38,7 @@ const contentSchema = z.array(z.unknown());
 const toolUseSchema = z.object({
   type: z.literal('tool_use'),
   name: z.string(),
-  input: z.unknown().optional(),
+  input: z.optional(z.unknown()),
 });
 
 function readAnthropic(raw: unknown): Reply {

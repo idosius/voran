@@ -42,7 +42,7 @@ Goal: user picks provider, model and key in options. Anthropic stays default.
    - `openai` — done: `src/openai.ts` (Responses API function calling, fixed model `gpt-6-luna`, one key per provider shown in a single field, plain `host_permissions`). Remaining for this phase: model field, optional host permissions.
    - `gemini` (function calling / `responseSchema`).
    - `openai-compatible` with custom base URL: covers OpenRouter, Groq, Together, Mistral, DeepSeek, local Ollama / LM Studio (no key, no data leaves the machine).
-   - Each adapter converts its response into the same `segments` shape, then `isSegmentList` + `fromSegments` validate. No free-text parsing anywhere.
+   - Each adapter converts its response into the same `segments` shape, then `segmentsInputSchema` + `fromSegments` validate. No free-text parsing anywhere.
 3. Settings (`languages.ts` `normalizeSettings` + new `providers.ts`): `provider`, per-provider `model` (editable text with a sensible default; do not hardcode long model lists, confirm current default IDs against each vendor's docs at implementation time), per-provider API key, base URL for compatible. Storage keys in `constants.ts`; `MODEL` constant becomes per-provider default.
 4. Options page: provider select, model field, key field per provider, base URL field when compatible, **Test key**. Reuse `combobox.ts` for provider/model lists. Keys stay isolated per provider; switching never sends one vendor's key to another host.
 5. Permissions: replace the single `https://api.anthropic.com/*` host permission with `optional_host_permissions` per provider origin, requested from the options page on user gesture (`chrome.permissions.request`). Custom base URL: request exactly that origin. Background checks `permissions.contains` before fetching and returns a clear error.
@@ -75,7 +75,7 @@ Done (dev build): items 1, 2, the plain `chrome.*` choice in 3, and the `web-ext
 
 1. Drop the static `<all_urls>` content script. It triggers the "read and change all your data on all websites" warning and runs in every frame. Spike: inject on demand with `activeTab` + `scripting` at menu click and read selection/focus then (they survive the context-menu click). Fallback if capture proves unreliable: keep a tiny stub that only records the `contextmenu` target and loads the rest on demand.
 2. Call `chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })` in `background.ts` so content scripts cannot read the API key. Only background and options read it today.
-3. Validate `sender.id === chrome.runtime.id` and `sender.tab` for `voran:fix` in `background.ts`; keep `isBackgroundRequest` guards.
+3. Validate `sender.id === chrome.runtime.id` and `sender.tab` for `voran:fix` in `background.ts`; keep `backgroundRequestSchema` validation.
 4. Explicit `content_security_policy.extension_pages` (`script-src 'self'; object-src 'self'`).
 5. Release build: no sourcemaps in the zip, minify. Keep them in dev.
 6. Supply chain: `npm audit --omit=dev` in CI; lockfile committed; `diff` is the only runtime dependency.

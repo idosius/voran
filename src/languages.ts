@@ -108,17 +108,19 @@ export function languageFromLabel(text: string): Language | undefined {
 
 const knownLanguageSchema = z.enum(LANGUAGES.map((language) => language.id));
 
+const languageSchema = z.union([knownLanguageSchema, z.undefined()]);
+
+const reasonLanguageSchema = z.union([z.literal(SAME_LANGUAGE), knownLanguageSchema]);
+
 const storedSettingsSchema = z.object({
-  language: z.union([knownLanguageSchema, z.undefined()]).catch(undefined),
-  reasonLanguage: z
-    .union([z.literal(SAME_LANGUAGE), knownLanguageSchema])
-    .catch(DEFAULT_SETTINGS.reasonLanguage),
-  provider: providerIdSchema.catch(DEFAULT_SETTINGS.provider),
+  language: z.catch(languageSchema, undefined),
+  reasonLanguage: z.catch(reasonLanguageSchema, DEFAULT_SETTINGS.reasonLanguage),
+  provider: z.catch(providerIdSchema, DEFAULT_SETTINGS.provider),
 });
 
 /**
 Validates stored values, so arbitrary stored text never reaches the prompt. A text language that is not a known language is undefined: the user must pick one. Other settings fall back to their defaults.
 */
 export function normalizeSettings(raw: unknown): StoredSettings {
-  return storedSettingsSchema.catch(storedSettingsSchema.parse({})).parse(raw);
+  return z.catch(storedSettingsSchema, storedSettingsSchema.parse({})).parse(raw);
 }

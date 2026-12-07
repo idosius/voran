@@ -33,10 +33,10 @@ const ZOD_VALIDATION = [
     message: `Replace the type guard on unknown with a Zod schema. ${SCHEMAS}`,
   },
   {
-    // In Zod 4 a missing key fails z.unknown()/z.any() unless it is optional.
+    // In Zod 4 a missing key fails z.unknown()/z.any() unless it is wrapped in z.optional().
     selector:
       "Property > CallExpression.value[callee.object.name='z'][callee.property.name=/^(unknown|any)$/]",
-    message: 'Add .optional(): Zod 4 rejects a missing key typed z.unknown() or z.any().',
+    message: 'Wrap in z.optional(): Zod 4 rejects a missing key typed z.unknown() or z.any().',
   },
 ];
 
@@ -64,11 +64,12 @@ export default tseslint.config(
       '@typescript-eslint/no-restricted-imports': [
         'error',
         {
-          paths: [
+          // Covers 'zod', 'zod/mini' and every other entry point.
+          patterns: [
             {
-              name: 'zod',
+              regex: '^zod(/|$)',
               message:
-                "Import `z` from src/zod.ts, which turns off Zod's eval probe (blocked by the extension CSP).",
+                "Import `* as z` from src/zod.ts: Zod Mini with Zod's eval probe turned off (blocked by the extension CSP).",
             },
           ],
         },
