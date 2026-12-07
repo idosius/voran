@@ -46,12 +46,12 @@ Or load it into your own Firefox: open `about:debugging#/runtime/this-firefox`, 
 
 Voran opens its options page right after you install it. There you:
 
-1. **Pick a provider.** Anthropic is the default; OpenAI is the alternative.
-2. **Paste your API key** for that provider.
-3. **Grant access** if you see a **Grant access to api.anthropic.com** (or api.openai.com) button. Voran needs it to send your text for correction. If you remove this access later (Chrome: the extension's **Site access** setting; Firefox: `about:addons`), Voran asks for it again.
-4. **Choose languages.** Set the language of the text you correct (required, no default) and the language of the explanations (default: English). Until the text language is set, Voran shows **No text language set.** with a button to open the options.
+1. **Pick the AI service** under **Use AI from**. Anthropic is the default; OpenAI is the alternative.
+2. **Paste your API key** for that service. The eye button shows the key so you can check it. **Test key** checks that the key works with the chosen service and can use Voran's model. The test is free and uses no tokens, but it can't tell whether your account still has credit.
+3. **Allow access** if you see an **Allow access to api.anthropic.com** (or api.openai.com) button. Voran needs it to send your text for correction. If you remove this access later (Chrome: the extension's **Site access** setting; Firefox: `about:addons`), Voran asks for it again. **Test key** asks for access too, if it is missing.
+4. **Choose languages.** Set **Language you write in** (required, no default) and **Language for explanations** (default: English). Until the text language is set, Voran shows **No text language set.** with a button to open the options.
 
-Changes save automatically.
+Changes save automatically. The page only shows a message when something goes wrong.
 
 ## Usage
 
@@ -88,6 +88,7 @@ dialog applied -> content script replaces text
 - `src/replace.ts`: selection capture and replacement for fields, contenteditable and read-only text.
 - `src/languages.ts`: supported languages (English and native names), settings validation.
 - `src/options.ts`, `src/options.html`: provider, API key and language settings (searchable language lists).
+- `src/keycheck.ts`: the options page's **Test key** check (a free model lookup at the provider's API).
 - `src/permissions.ts`: checks and requests host access to the selected provider's API (revocable in Firefox).
 
 Privacy: your selected text goes only to the provider you chose (OpenAI requests use `store: false`, so OpenAI does not keep them). Each provider has its own stored key, and a key is sent only to its own provider's API. If you paste a key into the wrong provider's field (`sk-ant-…` keys are Anthropic's, other `sk-…` keys OpenAI's), Voran refuses to send it.
@@ -147,8 +148,9 @@ Make an HTML file with a `<textarea>`, an `<input>`, a `<div contenteditable>` a
 - [ ] No API key: error with an **Open options** button.
 - [ ] Selection over 8000 characters: error, no request sent.
 - [ ] Selection inside an iframe works.
-- [ ] Options: typing "deu" or "日本" filters the language list; unknown text then leaving the field shows an error and saves nothing; changes save automatically and survive reloading the options page.
-- [ ] Text language required: on a fresh profile the text language field is empty, outlined in red with "Choose the language of the text you correct." below it; clearing a set language shows the same error and keeps the old one. Correcting without a language shows "No text language set." with an **Open options** button. With language = Spanish and explanations = Same as text, Spanish text is corrected with Spanish reasons.
+- [ ] Options: typing "deu" or "日本" filters the language list; unknown text then leaving the field shows an error and saves nothing; changes save automatically, with no "Saved" message, and survive reloading the options page.
+- [ ] Options: the eye button shows and hides the key. **Test key** with a good key shows "✓ Your Anthropic key works."; with a wrong key, an explanation; with the other provider's key, "This is an OpenAI key…" and no request is sent. The result clears when you edit the key or switch provider.
+- [ ] Required fields: on a fresh profile the API key and text language fields are empty, marked "(required)" and outlined in blue, with no error. Clearing a set language shows "Choose the language you write in." in red and keeps the old one. Clearing the key shows "Paste your Anthropic API key." in red, which goes away as soon as you type. Correcting without a language shows "No text language set." with an **Open options** button. With language = Spanish and explanations = Same as text, Spanish text is corrected with Spanish reasons.
 - [ ] Arabic or Hebrew text renders right-to-left in the dialog.
 - [ ] Page dialogs: add a `<dialog>` holding a `<textarea>` to the test page and open it with `showModal()`. Correcting text in it works: the pill, the Voran dialog and the toast appear above the page dialog, and the Voran dialog takes clicks and keys.
 - [ ] Keyboard: Tab stays inside the Voran dialog. After Cancel, Esc or a click outside, focus returns to where it was.
@@ -157,7 +159,7 @@ Make an HTML file with a `<textarea>`, an `<input>`, a `<div contenteditable>` a
 - [ ] Reduced motion (system setting): the pending spinner turns slowly instead of stopping.
 - [ ] Options: typing an API key does not make the browser offer to save a password.
 - [ ] Fresh install: the options page opens by itself.
-- [ ] API access: revoke "Access your data for api.anthropic.com" in `about:addons` > Voran > Permissions (Firefox). Voran shows an error with an **Open options** button; an already-open options page shows **Grant access to api.anthropic.com** without reloading. Dismissing the prompt shows "Access not granted."; granting hides the button and corrections work again. Cached text and text without letters still give their normal result while access is revoked.
+- [ ] API access: revoke "Access your data for api.anthropic.com" in `about:addons` > Voran > Permissions (Firefox). Voran shows an error with an **Open options** button; an already-open options page shows **Allow access to api.anthropic.com** without reloading. Dismissing the prompt shows "Permission was not given."; granting hides the button and corrections work again. Cached text and text without letters still give their normal result while access is revoked.
 
 ## Project layout
 
