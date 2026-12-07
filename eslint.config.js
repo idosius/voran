@@ -1,3 +1,4 @@
+import comments from '@eslint-community/eslint-plugin-eslint-comments';
 import js from '@eslint/js';
 import prettier from 'eslint-config-prettier';
 import jestDom from 'eslint-plugin-jest-dom';
@@ -5,6 +6,8 @@ import testingLibrary from 'eslint-plugin-testing-library';
 import unicorn from 'eslint-plugin-unicorn';
 import vitest from '@vitest/eslint-plugin';
 import tseslint from 'typescript-eslint';
+
+const COMMENTS = '@eslint-community/eslint-comments';
 
 const SCHEMAS = 'Reuse the schemas in messages.ts, providers.ts and languages.ts where they fit.';
 
@@ -45,6 +48,7 @@ export default tseslint.config(
   // The eval/ directory holds a Node script that runs the model eval against the real API, and
   // .claude/ holds the browser verification script: neither is extension code.
   { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'eval/*.mjs', '.claude/**'] },
+  { linterOptions: { reportUnusedDisableDirectives: 'error', reportUnusedInlineConfigs: 'error' } },
   js.configs.all,
   tseslint.configs.all,
   unicorn.configs.all,
@@ -135,6 +139,29 @@ export default tseslint.config(
       'unicorn/name-replacements': 'off',
       'unicorn/consistent-boolean-name': 'off',
       'unicorn/no-null': 'off',
+    },
+  },
+  {
+    plugins: { [COMMENTS]: comments },
+    rules: {
+      ...Object.fromEntries(
+        Object.keys(comments.rules).map((name) => [`${COMMENTS}/${name}`, 'error']),
+      ),
+      // Rules that guard the tests cannot be turned off in a comment; change them here instead,
+      // where CI's oracle-guard job asks for the oracle-change label.
+      [`${COMMENTS}/no-restricted-disable`]: [
+        'error',
+        'vitest/*',
+        'testing-library/*',
+        'jest-dom/*',
+        `${COMMENTS}/*`,
+      ],
+      // Disable directives stay allowed, each with a reason (require-description); inline rule
+      // configuration (`/* eslint rule: off */`) and eslint-disable-line do not.
+      [`${COMMENTS}/no-use`]: [
+        'error',
+        { allow: ['eslint-disable', 'eslint-enable', 'eslint-disable-next-line'] },
+      ],
     },
   },
   {

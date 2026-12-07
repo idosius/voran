@@ -81,7 +81,7 @@ The document.execCommand method is deprecated but is the only way to edit text w
 */
 function tryExecCommand(doc: Document, command: string, value?: string): boolean {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-deprecated
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- only way to keep the page's undo stack
     return doc.execCommand(command, false, value);
   } catch {
     return false;

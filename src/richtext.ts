@@ -259,11 +259,11 @@ function editCommand(doc: Document, fixed: string): boolean {
 }
 
 function runEditCommand(doc: Document, fixed: string): boolean {
-  /* eslint-disable @typescript-eslint/no-deprecated */
+  /* eslint-disable @typescript-eslint/no-deprecated -- only way to keep the page's undo stack */
   return fixed === ''
     ? doc.execCommand('delete', false)
     : doc.execCommand('insertText', false, fixed);
-  /* eslint-enable @typescript-eslint/no-deprecated */
+  /* eslint-enable @typescript-eslint/no-deprecated -- end of the execCommand calls */
 }
 
 /**

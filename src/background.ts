@@ -58,7 +58,7 @@ const handleFix = createFixHandler({
 
 // Returning true keeps the message channel open for the asynchronous reply, although the listener
 // type declares no return value.
-/* eslint-disable @typescript-eslint/strict-void-return */
+/* eslint-disable @typescript-eslint/strict-void-return -- true keeps the channel open */
 chrome.runtime.onMessage.addListener((raw: unknown, _sender, sendResponse) => {
   const parsed = backgroundRequestSchema.safeParse(raw);
   if (!parsed.success) {
@@ -74,4 +74,4 @@ chrome.runtime.onMessage.addListener((raw: unknown, _sender, sendResponse) => {
   })();
   return true;
 });
-/* eslint-enable @typescript-eslint/strict-void-return */
+/* eslint-enable @typescript-eslint/strict-void-return -- end of the listener */
