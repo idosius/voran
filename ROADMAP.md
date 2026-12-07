@@ -20,7 +20,7 @@ Assumption: MVP = installable by strangers, so privacy, permissions and a11y cou
 4. No retry on 429/529/5xx in `claude.ts`: one retry with short backoff, honour `retry-after`.
 5. `input[type=password]` selections are sent to the API. Refuse with a clear message (also see Security).
 6. Extension-reload message in `content.ts:requestFix` shown for every sendMessage failure. Separate "context invalidated" from other errors.
-7. Verify manually (README checklist) on: Gmail compose, Google Docs (likely unsupported, show clear message), Slack/Notion, iframes, shadow DOM.
+7. Verify with the `verify` skill (`.claude/skills/verify/`), then by hand on: Gmail compose, Google Docs (likely unsupported, show clear message), Slack/Notion, iframes, shadow DOM.
 
 ## Phase 2 — Features (MVP only)
 
@@ -68,7 +68,7 @@ Done (dev build): items 1, 2, the plain `chrome.*` choice in 3, and the `web-ext
    - Injection and `contextMenus` item `contexts: ['selection']` work; verify `frameId` handling. Firefox's error is "Could not establish connection. Receiving end does not exist.", which the substring check in `background.ts:sendStart` matches; confirm manually.
    - `execCommand('insertText')` behaviour in Firefox textarea/contenteditable: verify undo stack; `navigator.clipboard.writeText` needs user activation in content scripts, keep the `execCommand('copy')` fallback.
    - Shadow-root dialog styling (`<voran-root>`): check `:host`, `focus-visible`, `forced-colors` in Firefox.
-4. Tooling: ~~`lint:firefox` and `start:firefox` scripts~~ (done); CI builds both targets and lints the Firefox package. Manual checklist runs on both browsers.
+4. Tooling: ~~`lint:firefox` and `start:firefox` scripts~~ (done); CI builds both targets and lints the Firefox package. The `verify` skill covers Chromium; check Firefox by hand.
 5. Release: AMO listing (source-code submission instructions because of bundling: document `npm ci && npm run build`, output in `dist/firefox`), privacy text, screenshots.
 
 ## Phase 3 — Security
@@ -119,9 +119,9 @@ Risk: 3.1 (no static content script), 2b.5 (optional host permissions) and 2c (F
 ## Verification
 
 - Providers: contract test passes for every adapter; manual run with a real key per vendor and with local Ollama; wrong key, no key, denied host permission, and provider switch each show a clear error; confirm in DevTools network tab that each key only goes to its own host.
-- Firefox: `npm run build`, `npm run lint:firefox` clean, load via `about:debugging` (temporary add-on) and run the full manual checklist (textarea, input, contenteditable, read-only, iframe, options autosave, permission grant flow). Compare with Chrome.
+- Firefox: `npm run build`, `npm run lint:firefox` clean, load via `about:debugging` (temporary add-on) and repeat the `verify` skill's cases by hand (textarea, input, contenteditable, read-only, iframe, options autosave, permission grant flow). Compare with Chrome.
 - `npm run check` after every phase; new logic gets tests (mock `fetch`/`chrome`).
-- `npm run build`, reload at `chrome://extensions`, run the README manual checklist plus new cases: double right-click, Cancel/Esc leaves text unchanged, password field refused, 429 retry, key test button, keyboard shortcut.
+- `npm run build`, reload at `chrome://extensions`, run the `verify` skill plus new cases: double right-click, Cancel/Esc leaves text unchanged, password field refused, 429 retry, key test button, keyboard shortcut.
 - Permissions: after Phase 3.1, `chrome://extensions` details must show no "all sites" access; confirm `activeTab` flow works in iframes.
 - Security: from a page console, confirm key unreachable; from the content script context, `chrome.storage.local.get('apiKey')` fails.
 - A11y: keyboard-only run, VoiceOver run, forced-colors and 200% zoom screenshots, axe checks green.
