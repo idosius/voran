@@ -25,6 +25,8 @@ function openaiBody(request: CorrectionRequest): unknown {
       };
     }),
     tool_choice: request.forceTool ? 'required' : 'auto',
+    // One call carries the whole text; a second, parallel call would be ignored.
+    parallel_tool_calls: false,
     // Nothing to continue later: do not keep the text on OpenAI's side.
     store: false,
   };

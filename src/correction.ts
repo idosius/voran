@@ -152,17 +152,58 @@ function messageForStatus(status: number, product: string): string {
 }
 
 /**
-The first submit_correction call decides; calls of other tools are ignored. Segments without a correction mean the text was already correct.
+What a reply means: a result, worth one retry, or unusable (undefined).
 */
-function parseToolCalls(calls: readonly ToolCall[], original: string): FixResult | undefined {
+type Outcome = FixResult | 'retry' | undefined;
+
+/**
+Whitespace and quote style, which a model may re-type differently without meaning a correction.
+*/
+function normalizeEcho(text: string): string {
+  return text
+    .replaceAll(/\s+/gu, '')
+    .replaceAll(/[‘’‚‛']/gu, "'")
+    .replaceAll(/[“”„‟«»"]/gu, '"');
+}
+
+/**
+The first submit_correction call decides; calls of other tools are ignored. Segments without a correction mean the text was already correct, but only if they really are the input: a model that typed its corrected text into an unchanged piece gets one retry instead of a false "correct".
+*/
+function parseToolCalls(calls: readonly ToolCall[], original: string): Outcome {
   const call = calls.find((item) => item.name === TOOL_NAME);
   const input = segmentsInputSchema.safeParse(call?.input);
   if (!input.success) {
     return undefined;
   }
-  const result = fromSegments(input.data.segments, original);
-  const changed = result?.segments.some((segment) => isChangedSegment(segment)) ?? true;
-  return changed ? result : { fixed: original, segments: [] };
+  const { segments } = input.data;
+  const result = fromSegments(segments, original);
+  if (result === undefined) {
+    return undefined;
+  }
+  if (result.segments.some((segment) => isChangedSegment(segment))) {
+    return result;
+  }
+  const echo = segments
+    .map((part) => (isChangedSegment(part) ? part.original : part.text))
+    .join('');
+  if (segments.length > 0 && normalizeEcho(echo) !== normalizeEcho(original)) {
+    return 'retry';
+  }
+  const correct: FixResult = { fixed: original, segments: [] };
+  return correct;
+}
+
+/**
+Plain text and garbled or mismatched tool arguments are worth one retry. Truncated or refused replies are not: the same request would fail the same way.
+*/
+function interpret(reply: Reply, original: string): Outcome {
+  if (reply.kind === 'plain' || reply.kind === 'malformed') {
+    return 'retry';
+  }
+  if (reply.kind === 'truncated') {
+    throw new CorrectionError('Text too long to correct in one go. Select less.');
+  }
+  return reply.kind === 'tool' ? parseToolCalls(reply.calls, original) : undefined;
 }
 
 /**
@@ -296,24 +337,19 @@ export async function fixText(
 
   // One deadline for the whole correction, retry included, so the user never waits much past it.
   const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  let reply = adapter.read(await send(wire(correction), product, signal, fetchImpl));
+  const first = await send(wire(correction), product, signal, fetchImpl);
+  let outcome = interpret(adapter.read(first), text);
   // With tool choice "auto" the model may finish with plain text (it is asked to name the mistakes
-  // first) or garble the tool arguments; ask once more, this time forcing the tool call. Plain
-  // text is never taken as "correct": it may list mistakes. Truncated or refused replies are not
-  // retried: the same request would fail the same way.
-  if (reply.kind === 'plain' || reply.kind === 'malformed') {
-    reply = adapter.read(
-      await send(wire({ ...correction, forceTool: true }), product, signal, fetchImpl),
-    );
+  // first) or send unusable segments; ask once more, this time forcing the tool call. Plain text is
+  // never taken as "correct": it may list mistakes.
+  if (outcome === 'retry') {
+    const forced = await send(wire({ ...correction, forceTool: true }), product, signal, fetchImpl);
+    outcome = interpret(adapter.read(forced), text);
   }
-  if (reply.kind === 'truncated') {
-    throw new CorrectionError('Text too long to correct in one go. Select less.');
-  }
-  const result = reply.kind === 'tool' ? parseToolCalls(reply.calls, text) : undefined;
-  if (result === undefined) {
+  if (outcome === undefined || outcome === 'retry') {
     throw new CorrectionError(`Unexpected response from ${product}.`);
   }
-  return result;
+  return outcome;
 }
 
 /**

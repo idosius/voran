@@ -77,6 +77,7 @@ describe('fixText with OpenAI', () => {
       input: 'Die Kinder spielt.',
       reasoning: { effort: 'low' },
       tool_choice: 'auto',
+      parallel_tool_calls: false,
       store: false,
     });
     expect(body['max_output_tokens']).toBeGreaterThan(18 * 2);

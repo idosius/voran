@@ -54,7 +54,7 @@ describe('fixText', () => {
       'anthropic-dangerous-direct-browser-access': 'true',
     });
     expect(body['model']).toBe(MODELS.anthropic);
-    expect(body['tool_choice']).toEqual({ type: 'auto' });
+    expect(body['tool_choice']).toEqual({ type: 'auto', disable_parallel_tool_use: true });
     expect(body['output_config']).toEqual({ effort: 'low' });
     expect(body['messages']).toEqual([{ role: 'user', content: 'Die Kinder spielt.' }]);
   });
@@ -231,7 +231,7 @@ describe('fixText', () => {
 });
 
 describe('fixText request limits', () => {
-  const okBody = toolUse({ segments: [{ text: 'a' }] });
+  const okBody = toolUse({ segments: [] });
 
   it('rejects blank input without calling the API', async () => {
     const fetchMock = vi.fn();
@@ -334,6 +334,41 @@ describe('fixText reply without corrections', () => {
     expect(result).toEqual({ fixed: 'Ich bin müde.', segments: [] });
   });
 
+  it('accepts an echo that differs only in whitespace and quote style', async () => {
+    const reply = toolUse({ segments: [{ text: 'Er sagt "ja".  ' }] });
+    const result = await fix('Er sagt „ja“.', 'k', fetchReturning(jsonResponse(reply)));
+    expect(result).toEqual({ fixed: 'Er sagt „ja“.', segments: [] });
+  });
+
+  it('retries when the unchanged pieces are not the input, then uses the retry', async () => {
+    const retyped = toolUse({ segments: [{ text: 'Ich esse leckere Pizza' }] });
+    const fixedReply = toolUse({
+      segments: [
+        { text: 'Ich esse lecker ' },
+        { original: 'pizzotttss', fixed: 'Pizza', reason: 'r' },
+      ],
+    });
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse(retyped))
+      .mockResolvedValueOnce(jsonResponse(fixedReply));
+    const result = await fix('Ich esse lecker pizzotttss', 'k', fetchMock);
+    expect(result.fixed).toBe('Ich esse lecker Pizza');
+    expect(sentRequest(fetchMock, 1).body['tool_choice']).toEqual({
+      type: 'any',
+      disable_parallel_tool_use: true,
+    });
+  });
+
+  it('never calls re-typed corrected text correct', async () => {
+    const retyped = toolUse({ segments: [{ text: 'Ich esse leckere Pizza' }] });
+    const fetchMock = fetchReturning(jsonResponse(retyped));
+    await expect(fix('Ich esse lecker pizzotttss', 'k', fetchMock)).rejects.toThrow(
+      /Unexpected response/u,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('treats a correction that changes nothing as already correct', async () => {
     const reply = toolUse({ segments: [{ original: 'a', fixed: 'a', reason: 'r' }] });
     const result = await fix('a', 'k', fetchReturning(jsonResponse(reply)));
@@ -345,7 +380,7 @@ describe('fixText reply without corrections', () => {
     await fix('a', 'k', fetchMock);
     const { body } = sentRequest(fetchMock);
     expect(body.tools.map((tool) => tool.name)).toEqual(['submit_correction']);
-    expect(body['tool_choice']).toEqual({ type: 'auto' });
+    expect(body['tool_choice']).toEqual({ type: 'auto', disable_parallel_tool_use: true });
     expect(systemText(body.system)).toContain('First name the mistakes briefly');
   });
 
@@ -393,9 +428,12 @@ describe('fixText reply without corrections', () => {
     const result = await fix('Ich bin müde.', 'k', fetchMock);
     expect(result).toEqual({ fixed: 'Ich bin müde.', segments: [] });
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(sentRequest(fetchMock).body['tool_choice']).toEqual({ type: 'auto' });
+    expect(sentRequest(fetchMock).body['tool_choice']).toEqual({
+      type: 'auto',
+      disable_parallel_tool_use: true,
+    });
     const retry = sentRequest(fetchMock, 1).body;
-    expect(retry['tool_choice']).toEqual({ type: 'any' });
+    expect(retry['tool_choice']).toEqual({ type: 'any', disable_parallel_tool_use: true });
     expect({ ...retry, tool_choice: undefined }).toEqual({
       ...sentRequest(fetchMock).body,
       tool_choice: undefined,
