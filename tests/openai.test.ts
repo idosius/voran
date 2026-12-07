@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MODELS } from '../src/constants';
 import { CorrectionError, buildSystemPrompt, fixText } from '../src/correction';
-import { DEFAULT_SETTINGS, type Settings } from '../src/languages';
-import { sentRequest } from './helpers';
+import type { Settings } from '../src/languages';
+import { SETTINGS, sentRequest } from './helpers';
 
-const OPENAI: Settings = { ...DEFAULT_SETTINGS, provider: 'openai' };
+const OPENAI: Settings = { ...SETTINGS, provider: 'openai' };
 
 function jsonResponse(body: unknown, status = 200): Response {
   return Response.json(body, { status });
@@ -55,12 +55,10 @@ describe('fixText with OpenAI', () => {
       { original: 'spielt', fixed: 'spielen', reason: 'verb agreement' },
       { text: '.' },
     ];
-    const fetchMock = fetchReturning(
-      functionCall('submit_correction', { language: 'German', segments }),
-    );
+    const fetchMock = fetchReturning(functionCall('submit_correction', { segments }));
     const result = await fix('Die Kinder spielt.', fetchMock);
 
-    expect(result).toEqual({ fixed: 'Die Kinder spielen.', segments, language: 'German' });
+    expect(result).toEqual({ fixed: 'Die Kinder spielen.', segments });
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(url).toBe('https://api.openai.com/v1/responses');
     expect(init?.method).toBe('POST');
@@ -166,7 +164,7 @@ describe('fixText with OpenAI', () => {
     'never sends the OpenAI key %s to Anthropic',
     async (key) => {
       const fetchMock = fetchReturning();
-      await expect(fixText('a', key, DEFAULT_SETTINGS, fetchMock)).rejects.toThrow(
+      await expect(fixText('a', key, SETTINGS, fetchMock)).rejects.toThrow(
         'This is an OpenAI API key. Enter your Anthropic key in the extension options.',
       );
       expect(fetchMock).not.toHaveBeenCalled();

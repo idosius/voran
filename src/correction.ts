@@ -1,6 +1,6 @@
 import { anthropicAdapter } from './claude';
 import { MAX_INPUT_CHARS, REQUEST_TIMEOUT_MS } from './constants';
-import { AUTO_LANGUAGE, DEFAULT_SETTINGS, SAME_LANGUAGE, type Settings } from './languages';
+import { SAME_LANGUAGE, type Settings } from './languages';
 import {
   type FixResult,
   type Segment,
@@ -14,7 +14,6 @@ import { PROVIDER_INFO, type ProviderId, keyOwner } from './providers';
 export const TOOL_NAME = 'submit_correction';
 export const CONFIRM_TOOL_NAME = 'confirm_correct';
 
-const MAX_LANGUAGE_CHARS = 40;
 // Room for thinking, which counts toward the output token limit.
 const THINKING_TOKENS = 6000;
 
@@ -69,10 +68,7 @@ const ADAPTERS: Readonly<Record<ProviderId, ProviderAdapter>> = {
 };
 
 function languageInstructions(language: string): string {
-  return language === AUTO_LANGUAGE
-    ? `The user message is text to correct. Detect its language and correct it in that language. Never translate. If the text mixes languages, correct each part in its own language.
-When you call ${TOOL_NAME}, report the language of the text in "language".`
-    : `The user message is ${language} text to correct. Correct it as ${language}. Never translate. If the text is clearly in another language, return it unchanged.`;
+  return `The user message is ${language} text to correct. Correct it as ${language}. Never translate. If the text is clearly in another language, return it unchanged.`;
 }
 
 function reasonInstructions(reasonLanguage: string): string {
@@ -95,7 +91,7 @@ Joining every "text" and "original" must reproduce the input exactly, including 
 ${reasonInstructions(settings.reasonLanguage)}`;
 }
 
-export function buildTools(detect: boolean): readonly Tool[] {
+export function buildTools(): readonly Tool[] {
   return [
     {
       name: TOOL_NAME,
@@ -103,13 +99,6 @@ export function buildTools(detect: boolean): readonly Tool[] {
       schema: {
         type: 'object',
         properties: {
-          ...(detect && {
-            language: {
-              type: 'string',
-              description:
-                'English name of the language of the text, e.g. "German". For mixed text, the main language.',
-            },
-          }),
           segments: {
             type: 'array',
             items: {
@@ -132,7 +121,7 @@ export function buildTools(detect: boolean): readonly Tool[] {
             },
           },
         },
-        required: detect ? ['language', 'segments'] : ['segments'],
+        required: ['segments'],
       },
     },
     {
@@ -173,35 +162,17 @@ function messageForStatus(status: number, product: string): string {
 }
 
 /**
-The model's report of the text's language, or undefined when it is missing or not a short name.
-*/
-function detectedLanguage(value: unknown): string | undefined {
-  if (typeof value !== 'string') {
-    return undefined;
-  }
-  const name = value.trim();
-  return name === '' || name.length > MAX_LANGUAGE_CHARS ? undefined : name;
-}
-
-/**
 The first call of one of our tools decides: confirm_correct means the text was already fine; submit_correction carries the fix. Calls of other tools are ignored.
 */
-function parseToolCalls(
-  calls: readonly ToolCall[],
-  original: string,
-  detect: boolean,
-): FixResult | undefined {
+function parseToolCalls(calls: readonly ToolCall[], original: string): FixResult | undefined {
   const call = calls.find((item) => item.name === CONFIRM_TOOL_NAME || item.name === TOOL_NAME);
   if (call?.name === CONFIRM_TOOL_NAME) {
     return { fixed: original, segments: [] };
   }
   const input = call?.input;
-  if (!isRecord(input) || !isSegmentList(input['segments'])) {
-    return undefined;
-  }
-  const result = fromSegments(input['segments'], original);
-  const language = detect ? detectedLanguage(input['language']) : undefined;
-  return result === undefined || language === undefined ? result : { ...result, language };
+  return isRecord(input) && isSegmentList(input['segments'])
+    ? fromSegments(input['segments'], original)
+    : undefined;
 }
 
 /**
@@ -294,7 +265,7 @@ function isTimeout(error: unknown): boolean {
 export async function fixText(
   text: string,
   apiKey: string,
-  settings: Settings = DEFAULT_SETTINGS,
+  settings: Settings,
   fetchImpl: typeof fetch = fetch,
 ): Promise<FixResult> {
   if (text.length > MAX_INPUT_CHARS) {
@@ -314,8 +285,6 @@ export async function fixText(
 
   const adapter = ADAPTERS[settings.provider];
   const { product } = PROVIDER_INFO[settings.provider];
-  // Only auto-detect needs the model to name the language; a fixed language is already known.
-  const detect = settings.language === AUTO_LANGUAGE;
   const requestBody = JSON.stringify(
     adapter.body({
       model: adapter.model,
@@ -325,7 +294,7 @@ export async function fixText(
       // reasons, the tool-call wrapper and the model's thinking. Non-Latin scripts can need more
       // than one token per character, so the input length is doubled.
       maxTokens: text.length * TOKENS_PER_CHAR + THINKING_TOKENS + OUTPUT_OVERHEAD_TOKENS,
-      tools: buildTools(detect),
+      tools: buildTools(),
     }),
   );
   const request = { url: adapter.url, headers: adapter.headers(apiKey), body: requestBody };
@@ -346,7 +315,7 @@ export async function fixText(
   if (reply.kind === 'truncated') {
     throw new CorrectionError('Text too long to correct in one go. Select less.');
   }
-  const result = reply.kind === 'tool' ? parseToolCalls(reply.calls, text, detect) : undefined;
+  const result = reply.kind === 'tool' ? parseToolCalls(reply.calls, text) : undefined;
   if (result === undefined) {
     throw new CorrectionError(`Unexpected response from ${product}.`);
   }

@@ -6,8 +6,6 @@ import {
   STORAGE_KEY_REASON_LANGUAGE,
 } from './constants';
 import {
-  AUTO_LABEL,
-  AUTO_LANGUAGE,
   DEFAULT_SETTINGS,
   LANGUAGES,
   SAME_LABEL,
@@ -59,13 +57,31 @@ function requireElement<T extends HTMLElement>(doc: Document, id: string, type: 
   return element;
 }
 
+const MISSING_LANGUAGE = 'Choose the language of the text you correct.';
+const UNKNOWN_LANGUAGE = 'Pick a language from the list.';
+
 /**
-Resolves typed text to a stored value: the special value for its label or an empty input, else a language id. Undefined when the text names no known language.
+Shows `message` under a field whose text was not saved and marks the field invalid (outlined in red,
+announced through its `aria-describedby`), or clears both when `message` is undefined. The text is
+emptied too, since a description reads even hidden referenced text.
 */
-function resolve(text: string, special: string, specialLabel: string): string | undefined {
+function showFieldError(
+  field: HTMLInputElement,
+  error: HTMLElement,
+  message: string | undefined,
+): void {
+  field.setAttribute('aria-invalid', String(message !== undefined));
+  error.textContent = message ?? '';
+  error.hidden = message === undefined;
+}
+
+/**
+Resolves the typed explanation language to a stored value: `SAME_LANGUAGE` for its label or an empty input, else a language id. Undefined when the text names no known language.
+*/
+function resolveReasonLanguage(text: string): string | undefined {
   const trimmed = text.trim();
-  return trimmed === '' || trimmed.toLowerCase() === specialLabel.toLowerCase()
-    ? special
+  return trimmed === '' || trimmed.toLowerCase() === SAME_LABEL.toLowerCase()
+    ? SAME_LANGUAGE
     : languageFromLabel(trimmed)?.id;
 }
 
@@ -80,6 +96,8 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
   const input = requireElement(doc, 'apiKey', HTMLInputElement);
   const languageInput = requireElement(doc, 'language', HTMLInputElement);
   const reasonLanguageInput = requireElement(doc, 'reasonLanguage', HTMLInputElement);
+  const languageError = requireElement(doc, 'languageError', HTMLParagraphElement);
+  const reasonLanguageError = requireElement(doc, 'reasonLanguageError', HTMLParagraphElement);
   const status = requireElement(doc, 'status', HTMLParagraphElement);
   const providerSelect = requireElement(doc, 'provider', HTMLSelectElement);
   const providerHint = requireElement(doc, 'providerHint', HTMLParagraphElement);
@@ -137,23 +155,22 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
   }
 
   const labels = LANGUAGES.map((language) => languageLabel(language));
-  attachCombobox(languageInput, [AUTO_LABEL, ...labels]);
+  attachCombobox(languageInput, labels);
   attachCombobox(reasonLanguageInput, [SAME_LABEL, ...labels]);
 
-  function labelFor(id: string, special: string, specialLabel: string): string {
-    if (id === special) {
-      return specialLabel;
-    }
+  // The label of a known language id, else `fallback`.
+  function labelFor(id: string | undefined, fallback: string): string {
     const language = LANGUAGES.find((candidate) => candidate.id === id);
-    return language === undefined ? specialLabel : languageLabel(language);
+    return language === undefined ? fallback : languageLabel(language);
   }
 
-  function showSettings(language: string, reasonLanguage: string): void {
-    languageInput.value = labelFor(language, AUTO_LANGUAGE, AUTO_LABEL);
-    reasonLanguageInput.value = labelFor(reasonLanguage, SAME_LANGUAGE, SAME_LABEL);
+  // The text language has no default: the field stays empty until the user picks one.
+  function showSettings(language: string | undefined, reasonLanguage: string): void {
+    languageInput.value = labelFor(language, '');
+    reasonLanguageInput.value = labelFor(reasonLanguage, SAME_LABEL);
   }
 
-  showSettings(DEFAULT_SETTINGS.language, DEFAULT_SETTINGS.reasonLanguage);
+  showSettings(undefined, DEFAULT_SETTINGS.reasonLanguage);
   showProvider(DEFAULT_SETTINGS.provider);
 
   async function load(): Promise<void> {
@@ -181,6 +198,9 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
     for (const field of fields) {
       field.disabled = false;
     }
+    if (settings.language === undefined) {
+      showFieldError(languageInput, languageError, MISSING_LANGUAGE);
+    }
   }
 
   // Saving before the stored values are loaded would overwrite them with the defaults.
@@ -190,41 +210,36 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
   const loaded = load();
 
   /**
-  Writes the whole page state: provider and every provider's key always, the languages only when both name a known language. Each save reads the current state, so the order of queued saves does not matter.
+  Writes the whole page state: provider and every provider's key always, each language only when it names a known language. An empty text language is invalid, never saved: the stored one stays. Each save reads the current state, so the order of queued saves does not matter.
   */
   async function save(): Promise<void> {
     status.textContent = '';
-    const language = resolve(languageInput.value, AUTO_LANGUAGE, AUTO_LABEL);
-    const reasonLanguage = resolve(reasonLanguageInput.value, SAME_LANGUAGE, SAME_LABEL);
+    const languageText = languageInput.value.trim();
+    const language = languageFromLabel(languageText)?.id;
+    const reasonLanguage = resolveReasonLanguage(reasonLanguageInput.value);
     const provider = selectedProvider();
+    showFieldError(
+      languageInput,
+      languageError,
+      languageText === ''
+        ? MISSING_LANGUAGE
+        : language === undefined
+          ? UNKNOWN_LANGUAGE
+          : undefined,
+    );
+    showFieldError(
+      reasonLanguageInput,
+      reasonLanguageError,
+      reasonLanguage === undefined ? UNKNOWN_LANGUAGE : undefined,
+    );
     try {
       await write(provider, language, reasonLanguage);
     } catch {
       status.textContent = 'Could not save the settings.';
+      return;
     }
-  }
-
-  async function write(
-    provider: ProviderId,
-    language: string | undefined,
-    reasonLanguage: string | undefined,
-  ): Promise<void> {
-    const languagesValid = language !== undefined && reasonLanguage !== undefined;
-    const trimmed = PROVIDERS.map(({ id }) => [STORAGE_KEYS_API_KEY[id], keys[id].trim()] as const);
-    await storage.set({
-      [STORAGE_KEY_PROVIDER]: provider,
-      ...Object.fromEntries(trimmed.filter(([, key]) => key !== '')),
-      ...(languagesValid && {
-        [STORAGE_KEY_LANGUAGE]: language,
-        [STORAGE_KEY_REASON_LANGUAGE]: reasonLanguage,
-      }),
-    });
-    const cleared = trimmed.filter(([, key]) => key === '').map(([name]) => name);
-    if (cleared.length > 0) {
-      await storage.remove(cleared);
-    }
-    if (!languagesValid) {
-      status.textContent = 'Pick a language from the list.';
+    if (language === undefined || reasonLanguage === undefined) {
+      // Invalid text stays in its field to be fixed; the error under the field says why.
       return;
     }
     showSettings(language, reasonLanguage);
@@ -232,6 +247,24 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
       keys[provider].trim() === ''
         ? `Saved. No ${PROVIDER_INFO[provider].company} API key set.`
         : 'Saved.';
+  }
+
+  async function write(
+    provider: ProviderId,
+    language: string | undefined,
+    reasonLanguage: string | undefined,
+  ): Promise<void> {
+    const trimmed = PROVIDERS.map(({ id }) => [STORAGE_KEYS_API_KEY[id], keys[id].trim()] as const);
+    await storage.set({
+      [STORAGE_KEY_PROVIDER]: provider,
+      ...Object.fromEntries(trimmed.filter(([, key]) => key !== '')),
+      ...(language !== undefined && { [STORAGE_KEY_LANGUAGE]: language }),
+      ...(reasonLanguage !== undefined && { [STORAGE_KEY_REASON_LANGUAGE]: reasonLanguage }),
+    });
+    const cleared = trimmed.filter(([, key]) => key === '').map(([name]) => name);
+    if (cleared.length > 0) {
+      await storage.remove(cleared);
+    }
   }
 
   // Saves run one after another so quick consecutive changes cannot interleave their writes.

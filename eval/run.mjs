@@ -63,9 +63,16 @@ if (!appKey) {
 
 // ---------- cases ----------
 
+// A case's first tag names its language; the app needs the language set, as in its options.
+const LANGUAGES = { en: 'English', de: 'German', he: 'Hebrew' };
+
 function loadCases() {
   const cases = JSON.parse(readFileSync('eval/cases.json', 'utf8'));
   for (const c of cases) {
+    c.language = LANGUAGES[c.tags[0]];
+    if (c.language === undefined) {
+      throw new Error(`${c.id}: first tag must be one of ${Object.keys(LANGUAGES).join(', ')}`);
+    }
     c.mistakes = c.errors.map((error) => {
       const start = c.input.indexOf(error.wrong);
       if (start === -1 || c.input.includes(error.wrong, start + 1)) {
@@ -122,7 +129,7 @@ function fakeReply(testCase) {
     cursor = m.end;
   }
   segments.push({ text: testCase.input.slice(cursor) });
-  return fakeToolReply('submit_correction', { language: 'x', segments });
+  return fakeToolReply('submit_correction', { segments });
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -147,7 +154,7 @@ async function runApp(app, testCase) {
       const result = await app.fixText(
         testCase.input,
         appKey,
-        { ...app.DEFAULT_SETTINGS, provider },
+        { ...app.DEFAULT_SETTINGS, provider, language: testCase.language },
         recordingFetch,
       );
       return { result, calls, seconds: (Date.now() - started) / 1000 };

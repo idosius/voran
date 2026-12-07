@@ -44,14 +44,19 @@ export function createFixHandler(deps: FixHandlerDeps): (text: string) => Promis
         needsOptions: true,
       };
     }
+    const { language } = settings;
+    if (language === undefined) {
+      return { ok: false, error: 'No text language set.', needsOptions: true };
+    }
+    const chosen = { ...settings, language };
     try {
       // Access is checked only when the API is called: cached results and text without letters
       // need no request.
-      const result = await cache.run(text, settings, async () => {
+      const result = await cache.run(text, chosen, async () => {
         if (hasLetters(text)) {
           await requireApiAccess(permissions, settings.provider);
         }
-        return fix(text, apiKey, settings);
+        return fix(text, apiKey, chosen);
       });
       return { ok: true, result };
     } catch (error) {
