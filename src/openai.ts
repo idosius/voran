@@ -1,6 +1,6 @@
 import { MODELS } from './constants';
 import type { CorrectionRequest, ProviderAdapter, Reply, ToolCall } from './correction';
-import { isRecord } from './messages';
+import * as z from './zod';
 
 const EFFORT = 'low';
 
@@ -30,63 +30,73 @@ function openaiBody(request: CorrectionRequest): unknown {
   };
 }
 
+const bodySchema = z.object({ status: z.optional(z.unknown()), output: z.optional(z.unknown()) });
+
+const truncatedSchema = z.object({
+  status: z.literal('incomplete'),
+  incomplete_details: z.object({ reason: z.literal('max_output_tokens') }),
+});
+
+const outputSchema = z.array(z.unknown());
+
+const functionCallSchema = z.object({
+  type: z.literal('function_call'),
+  name: z.string(),
+  arguments: z.optional(z.unknown()),
+});
+
+const refusalPartSchema = z.object({ type: z.literal('refusal') });
+
+const refusalSchema = z.object({
+  type: z.literal('message'),
+  content: z
+    .array(z.unknown())
+    .check(z.refine((parts) => parts.some((part) => refusalPartSchema.safeParse(part).success))),
+});
+
 function parseArguments(value: unknown): unknown {
-  if (typeof value !== 'string') {
+  const text = z.string().safeParse(value);
+  if (!text.success) {
     return undefined;
   }
   try {
-    return JSON.parse(value) as unknown;
+    return JSON.parse(text.data) as unknown;
   } catch {
     return undefined;
   }
 }
 
-function isRefusal(item: Record<string, unknown>): boolean {
-  const { content } = item;
-  return (
-    item['type'] === 'message' &&
-    Array.isArray(content) &&
-    (content as unknown[]).some((part) => isRecord(part) && part['type'] === 'refusal')
-  );
-}
-
-function readOpenai(body: unknown): Reply {
-  if (!isRecord(body)) {
+function readOpenai(raw: unknown): Reply {
+  const body = bodySchema.safeParse(raw);
+  if (!body.success) {
     return { kind: 'invalid' };
   }
-  const details = body['incomplete_details'];
-  if (
-    body['status'] === 'incomplete' &&
-    isRecord(details) &&
-    details['reason'] === 'max_output_tokens'
-  ) {
+  if (truncatedSchema.safeParse(raw).success) {
     return { kind: 'truncated' };
   }
-  const { output } = body;
-  if (!Array.isArray(output)) {
+  const output = outputSchema.safeParse(body.data.output);
+  if (!output.success) {
     return { kind: 'invalid' };
   }
   const calls: ToolCall[] = [];
   let refused = false;
-  for (const item of output as unknown[]) {
-    if (!isRecord(item)) {
-      continue;
-    }
-    if (item['type'] === 'function_call' && typeof item['name'] === 'string') {
-      const input = parseArguments(item['arguments']);
+  for (const item of output.data) {
+    const call = functionCallSchema.safeParse(item);
+    if (call.success) {
+      const input = parseArguments(call.data.arguments);
       if (input === undefined) {
         // Without strict mode the model can emit invalid JSON (e.g. a raw line break in a string).
         return { kind: 'malformed' };
       }
-      calls.push({ name: item['name'], input });
+      calls.push({ name: call.data.name, input });
     }
-    refused ||= isRefusal(item);
+    refused ||= refusalSchema.safeParse(item).success;
   }
   if (calls.length > 0) {
     return { kind: 'tool', calls };
   }
   // Finished normally (not truncated, not refused) without calling either tool.
-  return !refused && body['status'] === 'completed' ? { kind: 'plain' } : { kind: 'invalid' };
+  return !refused && body.data.status === 'completed' ? { kind: 'plain' } : { kind: 'invalid' };
 }
 
 /**

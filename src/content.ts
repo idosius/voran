@@ -1,21 +1,34 @@
 import { runCorrection } from './flow';
-import { type BackgroundRequest, type FixResponse, isStartMessage } from './messages';
+import {
+  type BackgroundRequest,
+  type FixResponse,
+  fixResponseSchema,
+  startMessageSchema,
+} from './messages';
 import type { Point } from './modal';
 import { type Target, captureTarget } from './replace';
 
 const LOADED_FLAG = '__voranLoaded';
 
-async function requestFix(text: string): Promise<FixResponse> {
-  const request: BackgroundRequest = { type: 'voran:fix', text };
+// No reachable background, or no valid answer from it (e.g. undefined after an extension reload).
+const RELOADED: FixResponse = {
+  ok: false,
+  error: 'Extension was reloaded. Reload this page and try again.',
+  needsOptions: false,
+};
+
+// The background's raw answer, or undefined when the extension context is gone.
+async function sendFix(request: BackgroundRequest): Promise<unknown> {
   try {
-    return await chrome.runtime.sendMessage<BackgroundRequest, FixResponse>(request);
+    return await chrome.runtime.sendMessage<BackgroundRequest, unknown>(request);
   } catch {
-    return {
-      ok: false,
-      error: 'Extension was reloaded. Reload this page and try again.',
-      needsOptions: false,
-    };
+    return undefined;
   }
+}
+
+async function requestFix(text: string): Promise<FixResponse> {
+  const response = fixResponseSchema.safeParse(await sendFix({ type: 'voran:fix', text }));
+  return response.success ? response.data : RELOADED;
 }
 
 async function openOptions(): Promise<void> {
@@ -40,10 +53,12 @@ function init(): void {
     { capture: true },
   );
 
-  chrome.runtime.onMessage.addListener((message: unknown) => {
-    if (!isStartMessage(message)) {
+  chrome.runtime.onMessage.addListener((raw: unknown) => {
+    const parsed = startMessageSchema.safeParse(raw);
+    if (!parsed.success) {
       return;
     }
+    const message = parsed.data;
     const captured = state.target ?? captureTarget(document);
     const { point } = state;
     state.target = null;

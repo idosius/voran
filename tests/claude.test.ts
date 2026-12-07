@@ -201,6 +201,18 @@ describe('fixText', () => {
     );
   });
 
+  it('reads tool calls when the reply has no stop reason', async () => {
+    const body = {
+      content: [
+        { type: 'tool_use', name: 'submit_correction', input: { segments: [{ text: 'a' }] } },
+      ],
+    };
+    await expect(fix('a', 'k', fetchReturning(jsonResponse(body)))).resolves.toEqual({
+      fixed: 'a',
+      segments: [{ text: 'a' }],
+    });
+  });
+
   it('rejects truncated output', async () => {
     const body = { stop_reason: 'max_tokens', content: [] };
     await expect(fix('a', 'k', fetchReturning(jsonResponse(body)))).rejects.toThrow(/too long/u);

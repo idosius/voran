@@ -1,29 +1,36 @@
 ---
 name: verify
-description: How to run the built Voran extension in a real browser to verify changes (options page, background, content script).
+description: Run the built Voran extension in headless Chromium with Playwright and drive a correction end to end (options page, start message, mocked API, diff dialog, apply, cache, error paths).
 ---
 
 # Verify Voran in a real browser
 
-1. `npm run build` (outputs `dist/chrome`, `dist/firefox`).
-2. Install Playwright outside the repo (for example `npm i playwright@1` in a scratch dir). Cached browsers are in `~/Library/Caches/ms-playwright`.
-3. Launch Chromium with the extension. Extensions need a persistent context and `channel: 'chromium'`; headless works:
+The surface is the extension running in Chromium: options page, content script dialog, background service worker.
 
-```js
-const ctx = await chromium.launchPersistentContext(mkdtempSync(path.join(tmpdir(), 'voran-')), {
-  channel: 'chromium',
-  headless: true,
-  args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`],
-});
-const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'));
-const id = new URL(sw.url()).host;
-await page.goto(`chrome-extension://${id}/options.html`);
+## Setup
+
+```sh
+npm run build                                   # dist/chrome
+D=$(mktemp -d) && (cd "$D" && npm init -y >/dev/null && npm i playwright)   # browsers: npx playwright install chromium if missing
+cp .claude/skills/verify/drive.mjs "$D"/ && mkdir -p "$D/shots"
+(cd "$D" && node drive.mjs "$OLDPWD/dist/chrome" "$D/shots")
 ```
 
-## Gotchas
+`drive.mjs` is a working end-to-end script; edit its steps to reach the code under change.
 
+## How it works / gotchas
+
+- `chromium.launchPersistentContext(tmpDir, { channel: 'chromium', headless: true, args: ['--disable-extensions-except=<dist>', '--load-extension=<dist>'] })`. The extension id is the host of the service worker URL (`ctx.serviceWorkers()[0]` or `ctx.waitForEvent('serviceworker')`).
+- The API is mocked with `ctx.route('https://api.anthropic.com/**', …)`: this also catches the service worker's fetches. Count the requests to check the cache.
+- Test page: `ctx.route('https://voran.test/**')` serving a `<textarea>`; the `<all_urls>` content script loads on it.
+- A context-menu click can't be driven. Do what `background.ts` does: from `sw.evaluate`, `chrome.tabs.sendMessage(tab.id, { type: 'voran:start', selectionText }, { frameId: 0 })`. There is no `tabs` permission, so `tabs.query({ url })` returns nothing: send to every tab from `tabs.query({})` and ignore "no receiver".
+- The dialog is in an open shadow root: `page.getByRole('dialog', { name: 'Voran' })` reaches it. Enter applies the correction, Escape closes it.
+- Seed or break settings with `sw.evaluate(() => chrome.storage.local.set({...}))` (keys: `apiKey`, `apiKeyOpenai`, `language`, `reasonLanguage`, `provider`). The cache lives in `chrome.storage.session` under `fixCache`.
+- Send `voran:fix` requests from the options page (`opts.evaluate(() => chrome.runtime.sendMessage(...))`). The service worker can't message itself.
+- To fake a bad background answer, add an `onMessage` listener in the service worker that calls `sendResponse` synchronously: it answers before the real async handler.
+- Collect `console` events from the service worker and the pages, and grep them for CSP/`unsafe-eval` errors.
+- Queued mock replies carry over between steps: give every step its own replies.
 - The Playwright MCP browser refuses `file://` URLs, and serving `dist/` over a local HTTP server was refused by the auto-mode classifier. Driving `chrome-extension://` pages from a Node script works.
-- Wait until `#provider` is enabled before interacting: fields stay disabled until the stored settings load.
-- Read storage from the page with `page.evaluate(() => chrome.storage.local.get(null))`.
-- `ctx.route('https://api.anthropic.com/**', …)` intercepts the options page's API fetches, so you can fake 200, 401 or 429 responses. A fake key against the real API gives a free 401.
+- On the options page, wait until `#provider` is enabled before interacting: fields stay disabled until the stored settings load.
+- `ctx.route` also intercepts the options page's **Test key** fetches, so you can fake 200, 401 or 429 responses. A fake key against the real API gives a free 401.
 - The required host permissions cannot be revoked in Chrome, so the "Allow access" path needs Firefox (`npm run start:firefox`, then `about:addons`).

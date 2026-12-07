@@ -1,46 +1,106 @@
 import { describe, expect, it } from 'vitest';
-import { isBackgroundRequest, isRecord, isSegmentList, isStartMessage } from '../src/messages';
+import { buildTools, jsonSchemaOf } from '../src/correction';
+import {
+  backgroundRequestSchema,
+  fixResponseSchema,
+  fixResultSchema,
+  segmentListSchema,
+  startMessageSchema,
+} from '../src/messages';
+import * as z from '../src/zod';
 
-describe('isRecord', () => {
-  it('accepts plain objects only', () => {
-    expect(isRecord({})).toBe(true);
-    expect(isRecord(null)).toBe(false);
-    expect(isRecord([])).toBe(false);
-    expect(isRecord('x')).toBe(false);
-  });
-});
-
-describe('isStartMessage', () => {
+describe('startMessageSchema', () => {
   it('validates shape', () => {
-    expect(isStartMessage({ type: 'voran:start', selectionText: 'a' })).toBe(true);
-    expect(isStartMessage({ type: 'voran:start' })).toBe(false);
-    expect(isStartMessage({ type: 'other', selectionText: 'a' })).toBe(false);
-    expect(isStartMessage(undefined)).toBe(false);
+    expect(startMessageSchema.safeParse({ type: 'voran:start', selectionText: 'a' }).success).toBe(
+      true,
+    );
+    expect(startMessageSchema.safeParse({ type: 'voran:start' }).success).toBe(false);
+    expect(startMessageSchema.safeParse({ type: 'other', selectionText: 'a' }).success).toBe(false);
+    expect(startMessageSchema.safeParse(undefined).success).toBe(false);
   });
 });
 
-describe('isBackgroundRequest', () => {
+describe('backgroundRequestSchema', () => {
   it('validates shape', () => {
-    expect(isBackgroundRequest({ type: 'voran:fix', text: 'a' })).toBe(true);
-    expect(isBackgroundRequest({ type: 'voran:open-options' })).toBe(true);
-    expect(isBackgroundRequest({ type: 'voran:fix' })).toBe(false);
-    expect(isBackgroundRequest({ type: 'nope' })).toBe(false);
-    expect(isBackgroundRequest(1)).toBe(false);
+    expect(backgroundRequestSchema.safeParse({ type: 'voran:fix', text: 'a' }).success).toBe(true);
+    expect(backgroundRequestSchema.safeParse({ type: 'voran:open-options' }).success).toBe(true);
+    expect(backgroundRequestSchema.safeParse({ type: 'voran:fix' }).success).toBe(false);
+    expect(backgroundRequestSchema.safeParse({ type: 'nope' }).success).toBe(false);
+    expect(backgroundRequestSchema.safeParse(1).success).toBe(false);
   });
 });
 
-describe('isSegmentList', () => {
+describe('segmentListSchema', () => {
   it('validates shape', () => {
     const change = { original: 'a', fixed: 'b', reason: 'r' };
-    expect(isSegmentList([{ text: 'x' }, change])).toBe(true);
-    expect(isSegmentList([])).toBe(true);
-    expect(isSegmentList([{ original: 'a', fixed: 'b' }])).toBe(false);
-    expect(isSegmentList(['x'])).toBe(false);
-    expect(isSegmentList({ text: 'x' })).toBe(false);
+    expect(segmentListSchema.safeParse([{ text: 'x' }, change]).success).toBe(true);
+    expect(segmentListSchema.safeParse([]).success).toBe(true);
+    expect(segmentListSchema.safeParse([{ original: 'a', fixed: 'b' }]).success).toBe(false);
+    expect(segmentListSchema.safeParse(['x']).success).toBe(false);
+    expect(segmentListSchema.safeParse({ text: 'x' }).success).toBe(false);
   });
 
   it('rejects objects that mix both segment shapes', () => {
-    expect(isSegmentList([{ text: 'k', original: 'a' }])).toBe(false);
-    expect(isSegmentList([{ text: 'k', original: 'a', fixed: 'b', reason: 'r' }])).toBe(true);
+    expect(segmentListSchema.safeParse([{ text: 'k', original: 'a' }]).success).toBe(false);
+    expect(segmentListSchema.safeParse([{ text: 'k', original: undefined }]).success).toBe(false);
+    expect(
+      segmentListSchema.safeParse([{ text: 'k', original: 'a', fixed: 'b', reason: 'r' }]).data,
+    ).toEqual([{ original: 'a', fixed: 'b', reason: 'r' }]);
+  });
+});
+
+describe('fixResultSchema', () => {
+  it('validates shape', () => {
+    expect(fixResultSchema.safeParse({ fixed: 'a', segments: [] }).success).toBe(true);
+    expect(fixResultSchema.safeParse({ fixed: 'a' }).success).toBe(false);
+    expect(fixResultSchema.safeParse({ fixed: 1, segments: [] }).success).toBe(false);
+  });
+});
+
+describe('fixResponseSchema', () => {
+  it('validates shape', () => {
+    const result = { fixed: 'a', segments: [] };
+    expect(fixResponseSchema.safeParse({ ok: true, result }).success).toBe(true);
+    const failure = { ok: false, error: 'x', needsOptions: true };
+    expect(fixResponseSchema.safeParse(failure).success).toBe(true);
+    expect(fixResponseSchema.safeParse({ ok: false, error: 'x' }).success).toBe(false);
+    expect(fixResponseSchema.safeParse({ ok: true }).success).toBe(false);
+    expect(fixResponseSchema.safeParse(undefined).success).toBe(false);
+  });
+});
+
+describe('tool JSON schemas', () => {
+  it('describes the submit_correction arguments exactly as sent to the model', () => {
+    expect(buildTools()[0]?.schema).toEqual({
+      type: 'object',
+      properties: {
+        segments: {
+          type: 'array',
+          items: {
+            anyOf: [
+              {
+                type: 'object',
+                properties: { text: { type: 'string' } },
+                required: ['text'],
+              },
+              {
+                type: 'object',
+                properties: {
+                  original: { type: 'string' },
+                  fixed: { type: 'string' },
+                  reason: { type: 'string' },
+                },
+                required: ['original', 'fixed', 'reason'],
+              },
+            ],
+          },
+        },
+      },
+      required: ['segments'],
+    });
+  });
+
+  it('drops the $schema key', () => {
+    expect(jsonSchemaOf(z.object({}))).toEqual({ type: 'object', properties: {} });
   });
 });

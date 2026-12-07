@@ -1,5 +1,5 @@
-import { isRecord } from './messages';
-import { DEFAULT_PROVIDER, type ProviderId, isProviderId } from './providers';
+import { DEFAULT_PROVIDER, providerIdSchema } from './providers';
+import * as z from './zod';
 
 export interface Language {
   // English name; used verbatim in the prompt and as the stored value.
@@ -10,20 +10,6 @@ export interface Language {
 export const SAME_LANGUAGE = 'same';
 
 export const SAME_LABEL = 'Same as text';
-
-export interface Settings {
-  // Language id of the text to correct.
-  readonly language: string;
-  // `SAME_LANGUAGE` or a language id.
-  readonly reasonLanguage: string;
-  // Which API corrects the text.
-  readonly provider: ProviderId;
-}
-
-/**
-Settings as stored. The text language has no default: it is undefined until the user picks one.
-*/
-export type StoredSettings = Omit<Settings, 'language'> & { readonly language: string | undefined };
 
 export const DEFAULT_SETTINGS: Omit<Settings, 'language'> = {
   reasonLanguage: 'English',
@@ -81,10 +67,6 @@ export const LANGUAGES: readonly Language[] = [
 
 const SEPARATOR = ' — ';
 
-function findLanguage(id: string): Language | undefined {
-  return LANGUAGES.find((language) => language.id === id);
-}
-
 /**
 Text shown in the options inputs: "German — Deutsch", or just the name when both are the same.
 */
@@ -110,22 +92,47 @@ export function languageFromLabel(text: string): Language | undefined {
       });
 }
 
-function knownLanguage(value: unknown): string | undefined {
-  return typeof value === 'string' ? findLanguage(value)?.id : undefined;
-}
+const knownLanguageSchema: z.ZodMiniEnum<Record<string, string>> = z.enum(
+  LANGUAGES.map((language) => language.id),
+);
+
+const languageSchema: z.ZodMiniUnion<[typeof knownLanguageSchema, z.ZodMiniUndefined]> = z.union([
+  knownLanguageSchema,
+  z.undefined(),
+]);
+
+const reasonLanguageSchema: z.ZodMiniUnion<
+  [z.ZodMiniLiteral<typeof SAME_LANGUAGE>, typeof knownLanguageSchema]
+> = z.union([z.literal(SAME_LANGUAGE), knownLanguageSchema]);
+
+const storedSettingsSchema: z.ZodMiniObject<{
+  language: z.ZodMiniCatch<typeof languageSchema>;
+  reasonLanguage: z.ZodMiniCatch<typeof reasonLanguageSchema>;
+  provider: z.ZodMiniCatch<typeof providerIdSchema>;
+}> = z.object({
+  // Language id of the text to correct. No default: undefined until the user picks one.
+  language: z.catch(languageSchema, undefined),
+  // `SAME_LANGUAGE` or a language id.
+  reasonLanguage: z.catch(reasonLanguageSchema, DEFAULT_SETTINGS.reasonLanguage),
+  // Which API corrects the text.
+  provider: z.catch(providerIdSchema, DEFAULT_SETTINGS.provider),
+});
+
+/**
+Settings as stored.
+*/
+export type StoredSettings = z.infer<typeof storedSettingsSchema>;
+
+/**
+Settings ready for a correction: the text language is chosen.
+*/
+export type Settings = StoredSettings & { language: string };
+
+const settingsOrDefaultsSchema = z.catch(storedSettingsSchema, storedSettingsSchema.parse({}));
 
 /**
 Validates stored values, so arbitrary stored text never reaches the prompt. A text language that is not a known language is undefined: the user must pick one. Other settings fall back to their defaults.
 */
 export function normalizeSettings(raw: unknown): StoredSettings {
-  const record = isRecord(raw) ? raw : {};
-  const { reasonLanguage } = record;
-  return {
-    language: knownLanguage(record['language']),
-    reasonLanguage:
-      reasonLanguage === SAME_LANGUAGE
-        ? SAME_LANGUAGE
-        : (knownLanguage(reasonLanguage) ?? DEFAULT_SETTINGS.reasonLanguage),
-    provider: isProviderId(record['provider']) ? record['provider'] : DEFAULT_SETTINGS.provider,
-  };
+  return settingsOrDefaultsSchema.parse(raw);
 }

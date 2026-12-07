@@ -1,7 +1,7 @@
 import { createFixCache } from './cache';
 import { MENU_ID } from './constants';
 import { type TabsApi, createFixHandler, sendStart } from './fixhandler';
-import { isBackgroundRequest } from './messages';
+import { backgroundRequestSchema } from './messages';
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   chrome.contextMenus.create({
@@ -59,10 +59,12 @@ const handleFix = createFixHandler({
 // Returning true keeps the message channel open for the asynchronous reply, although the listener
 // type declares no return value.
 /* eslint-disable @typescript-eslint/strict-void-return */
-chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
-  if (!isBackgroundRequest(message)) {
+chrome.runtime.onMessage.addListener((raw: unknown, _sender, sendResponse) => {
+  const parsed = backgroundRequestSchema.safeParse(raw);
+  if (!parsed.success) {
     return false;
   }
+  const message = parsed.data;
   if (message.type === 'voran:open-options') {
     void chrome.runtime.openOptionsPage();
     return false;

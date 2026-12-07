@@ -4,12 +4,14 @@ import { SAME_LANGUAGE, type Settings } from './languages';
 import {
   type FixResult,
   type Segment,
+  changedSegmentSchema,
   isChangedSegment,
-  isRecord,
-  isSegmentList,
+  segmentsInputSchema,
+  unchangedSegmentSchema,
 } from './messages';
 import { openaiAdapter } from './openai';
 import { PROVIDER_INFO, type ProviderId, keyOwner } from './providers';
+import * as z from './zod';
 
 export const TOOL_NAME = 'submit_correction';
 export const CONFIRM_TOOL_NAME = 'confirm_correct';
@@ -91,43 +93,35 @@ Joining every "text" and "original" must reproduce the input exactly, including 
 ${reasonInstructions(settings.reasonLanguage)}`;
 }
 
+/**
+JSON Schema for tool arguments: the input shape, without the `$schema` key, which the APIs do not need.
+*/
+export function jsonSchemaOf(schema: z.ZodMiniType): Record<string, unknown> {
+  const json = z.toJSONSchema(schema, { io: 'input' });
+  return Object.fromEntries(Object.entries(json).filter(([key]) => key !== '$schema'));
+}
+
+/**
+The `submit_correction` arguments as the model sees them: the plain segment shapes, unchanged pieces
+first, without the parse-only guard against mixed shapes.
+*/
+const plainSegmentSchema = z.union([unchangedSegmentSchema, changedSegmentSchema]);
+
+const segmentsInputJsonSchema = jsonSchemaOf(z.object({ segments: z.array(plainSegmentSchema) }));
+
+const emptyJsonSchema = jsonSchemaOf(z.object({}));
+
 export function buildTools(): readonly Tool[] {
   return [
     {
       name: TOOL_NAME,
       description: 'Submit the text as ordered segments: unchanged pieces and corrections.',
-      schema: {
-        type: 'object',
-        properties: {
-          segments: {
-            type: 'array',
-            items: {
-              anyOf: [
-                {
-                  type: 'object',
-                  properties: { text: { type: 'string' } },
-                  required: ['text'],
-                },
-                {
-                  type: 'object',
-                  properties: {
-                    original: { type: 'string' },
-                    fixed: { type: 'string' },
-                    reason: { type: 'string' },
-                  },
-                  required: ['original', 'fixed', 'reason'],
-                },
-              ],
-            },
-          },
-        },
-        required: ['segments'],
-      },
+      schema: segmentsInputJsonSchema,
     },
     {
       name: CONFIRM_TOOL_NAME,
       description: 'Call when the text is already entirely correct and needs no changes.',
-      schema: { type: 'object', properties: {} },
+      schema: emptyJsonSchema,
     },
   ];
 }
@@ -169,10 +163,8 @@ function parseToolCalls(calls: readonly ToolCall[], original: string): FixResult
   if (call?.name === CONFIRM_TOOL_NAME) {
     return { fixed: original, segments: [] };
   }
-  const input = call?.input;
-  return isRecord(input) && isSegmentList(input['segments'])
-    ? fromSegments(input['segments'], original)
-    : undefined;
+  const input = segmentsInputSchema.safeParse(call?.input);
+  return input.success ? fromSegments(input.data.segments, original) : undefined;
 }
 
 /**
@@ -338,9 +330,10 @@ export async function isOutOfQuota(response: Response): Promise<boolean> {
   }
 }
 
+const quotaErrorSchema = z.object({ error: z.object({ code: z.literal('insufficient_quota') }) });
+
 function hasQuotaCode(body: unknown): boolean {
-  const error = isRecord(body) ? body['error'] : undefined;
-  return isRecord(error) && error['code'] === 'insufficient_quota';
+  return quotaErrorSchema.safeParse(body).success;
 }
 
 interface WireRequest {

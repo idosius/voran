@@ -21,8 +21,10 @@ import {
   PROVIDERS,
   PROVIDER_INFO,
   type ProviderId,
-  isProviderId,
+  apiKeySchema,
+  providerIdSchema,
 } from './providers';
+import * as z from './zod';
 
 /**
 The subset of `chrome.storage.StorageArea` the options page needs.
@@ -151,7 +153,7 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
   const keyTest = { current: 0 };
 
   function selectedProvider(): ProviderId {
-    return isProviderId(providerSelect.value) ? providerSelect.value : DEFAULT_PROVIDER;
+    return z.catch(providerIdSchema, DEFAULT_PROVIDER).parse(providerSelect.value);
   }
 
   function showProvider(id: ProviderId): void {
@@ -292,8 +294,7 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
       STORAGE_KEY_PROVIDER,
     ]);
     for (const { id } of PROVIDERS) {
-      const apiKey = stored[STORAGE_KEYS_API_KEY[id]];
-      keys[id] = typeof apiKey === 'string' ? apiKey : '';
+      keys[id] = z.catch(apiKeySchema, '').parse(stored[STORAGE_KEYS_API_KEY[id]]);
     }
     const settings = normalizeSettings(stored);
     showSettings(settings.language, settings.reasonLanguage);

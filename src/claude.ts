@@ -1,6 +1,6 @@
 import { MODELS } from './constants';
 import type { CorrectionRequest, ProviderAdapter, Reply, ToolCall } from './correction';
-import { isRecord } from './messages';
+import * as z from './zod';
 
 const EFFORT = 'low';
 
@@ -28,28 +28,44 @@ function anthropicBody(request: CorrectionRequest): unknown {
   };
 }
 
-function readAnthropic(body: unknown): Reply {
-  if (!isRecord(body)) {
+const bodySchema = z.object({
+  stop_reason: z.optional(z.unknown()),
+  content: z.optional(z.unknown()),
+});
+
+const contentSchema = z.array(z.unknown());
+
+const toolUseSchema = z.object({
+  type: z.literal('tool_use'),
+  name: z.string(),
+  input: z.optional(z.unknown()),
+});
+
+function readAnthropic(raw: unknown): Reply {
+  const body = bodySchema.safeParse(raw);
+  if (!body.success) {
     return { kind: 'invalid' };
   }
-  if (body['stop_reason'] === 'max_tokens') {
+  const { stop_reason: stopReason } = body.data;
+  if (stopReason === 'max_tokens') {
     return { kind: 'truncated' };
   }
-  const { content } = body;
-  if (!Array.isArray(content)) {
+  const content = contentSchema.safeParse(body.data.content);
+  if (!content.success) {
     return { kind: 'invalid' };
   }
   const calls: ToolCall[] = [];
-  for (const block of content as unknown[]) {
-    if (isRecord(block) && block['type'] === 'tool_use' && typeof block['name'] === 'string') {
-      calls.push({ name: block['name'], input: block['input'] });
+  for (const block of content.data) {
+    const call = toolUseSchema.safeParse(block);
+    if (call.success) {
+      calls.push({ name: call.data.name, input: call.data.input });
     }
   }
   if (calls.length > 0) {
     return { kind: 'tool', calls };
   }
   // Finished normally (not truncated, not refused) without calling either tool.
-  return body['stop_reason'] === 'end_turn' ? { kind: 'plain' } : { kind: 'invalid' };
+  return stopReason === 'end_turn' ? { kind: 'plain' } : { kind: 'invalid' };
 }
 
 /**

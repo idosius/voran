@@ -135,9 +135,22 @@ describe('fixText with OpenAI', () => {
     output: [{ type: 'function_call', name: 'submit_correction', arguments: 1 }],
   };
 
+  const missingArguments = {
+    status: 'completed',
+    output: [{ type: 'function_call', name: 'submit_correction' }],
+  };
+
+  it('reads tool calls when the reply has no status', async () => {
+    const body = {
+      output: [{ type: 'function_call', name: 'confirm_correct', arguments: '{}' }],
+    };
+    await expect(fix('a', fetchReturning(body))).resolves.toEqual({ fixed: 'a', segments: [] });
+  });
+
   it.each([
     ['invalid arguments JSON', functionCall('submit_correction', '{not json')],
     ['non-string arguments', nonStringArguments],
+    ['missing arguments', missingArguments],
   ])('retries %s once, then rejects instead of calling the text correct', async (_label, body) => {
     const fetchMock = fetchReturning(body, body);
     await expect(fix('a', fetchMock)).rejects.toThrow('Unexpected response from OpenAI.');

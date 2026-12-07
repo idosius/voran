@@ -9,7 +9,7 @@ import { CorrectionError, fixText, hasLetters } from './correction';
 import { normalizeSettings } from './languages';
 import type { FixResponse, StartMessage } from './messages';
 import { NoAccessError, type PermissionsApi, requireApiAccess } from './permissions';
-import { PROVIDER_INFO } from './providers';
+import { PROVIDER_INFO, apiKeySchema } from './providers';
 
 /**
 What the background script needs to answer a `voran:fix` request, so tests can pass fakes.
@@ -36,8 +36,8 @@ export function createFixHandler(deps: FixHandlerDeps): (text: string) => Promis
       STORAGE_KEY_PROVIDER,
     ]);
     const settings = normalizeSettings(stored);
-    const apiKey = stored[STORAGE_KEYS_API_KEY[settings.provider]];
-    if (typeof apiKey !== 'string' || apiKey === '') {
+    const key = apiKeySchema.safeParse(stored[STORAGE_KEYS_API_KEY[settings.provider]]);
+    if (!key.success) {
       return {
         ok: false,
         error: `No ${PROVIDER_INFO[settings.provider].company} API key set.`,
@@ -48,6 +48,7 @@ export function createFixHandler(deps: FixHandlerDeps): (text: string) => Promis
     if (language === undefined) {
       return { ok: false, error: 'No text language set.', needsOptions: true };
     }
+    const apiKey = key.data;
     const chosen = { ...settings, language };
     try {
       // Access is checked only when the API is called: cached results and text without letters
