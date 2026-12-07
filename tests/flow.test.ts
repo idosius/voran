@@ -146,8 +146,6 @@ describe(runCorrection, () => {
   });
 
   it('offers the options page for an error that needs it', async () => {
-    expect.hasAssertions();
-
     const user = userEvent.setup();
     const deps = fakeDeps({ ok: false, error: 'No Anthropic API key set.', needsOptions: true });
     const done = runCorrection(document, deps, 'Helo', null, null);
@@ -164,8 +162,6 @@ describe(runCorrection, () => {
   });
 
   it('shows other errors without an options button', async () => {
-    expect.hasAssertions();
-
     const user = userEvent.setup();
     const deps = fakeDeps({ ok: false, error: 'Rate limited.', needsOptions: false });
     const done = runCorrection(document, deps, 'Helo', null, null);
@@ -190,8 +186,6 @@ describe(runCorrection, () => {
   });
 
   it('replaces the selected text when the correction is applied', async () => {
-    expect.hasAssertions();
-
     const user = userEvent.setup();
     const target = selectedTextarea();
     const done = runCorrection(
@@ -213,8 +207,6 @@ describe(runCorrection, () => {
   });
 
   it('leaves the text alone when the correction is cancelled', async () => {
-    expect.hasAssertions();
-
     const user = userEvent.setup();
     const target = selectedTextarea();
     const done = runCorrection(
@@ -236,8 +228,6 @@ describe(runCorrection, () => {
   });
 
   it('copies a correction of read-only text and says so', async () => {
-    expect.hasAssertions();
-
     const user = userEvent.setup();
     const done = runCorrection(
       document,
@@ -260,8 +250,6 @@ describe(runCorrection, () => {
   });
 
   it('says so when the text can be neither replaced nor copied', async () => {
-    expect.hasAssertions();
-
     const user = userEvent.setup();
     vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
     Object.defineProperty(document, 'execCommand', { value: () => false, configurable: true });

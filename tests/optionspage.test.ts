@@ -147,8 +147,6 @@ describe('options page', () => {
     });
 
     it('flags an empty key only after the user changed it, until a key is typed', async () => {
-      expect.hasAssertions();
-
       const user = userEvent.setup();
       const storage = await open({ stored: { apiKey: 'sk-ant-1', language: 'German' } });
       const key = screen.getByLabelText('Your Anthropic API key (required)');
@@ -188,8 +186,6 @@ describe('options page', () => {
     });
 
     it("does not flag the other provider's empty key after switching", async () => {
-      expect.hasAssertions();
-
       const user = userEvent.setup();
       await open({ stored: { apiKey: 'sk-ant-1', language: 'German' } });
 
@@ -262,8 +258,6 @@ describe('options page', () => {
     });
 
     it('shows the selected provider and its own key', async () => {
-      expect.hasAssertions();
-
       const user = userEvent.setup();
       const storage = await open({ stored: { apiKey: 'sk-ant-1', language: 'German' } });
 
@@ -302,8 +296,6 @@ describe('options page', () => {
     });
 
     it('saves a typed key, trimmed, together with the languages', async () => {
-      expect.hasAssertions();
-
       const user = userEvent.setup();
       const storage = await open({ stored: { language: 'German' } });
 
@@ -321,8 +313,6 @@ describe('options page', () => {
     });
 
     it('saves a key without flagging the untouched text language', async () => {
-      expect.hasAssertions();
-
       const user = userEvent.setup();
       const storage = await open();
 
@@ -341,8 +331,6 @@ describe('options page', () => {
     });
 
     it('saves the explanation language while the text language is not chosen', async () => {
-      expect.hasAssertions();
-
       const user = userEvent.setup();
       const storage = await open();
 
@@ -359,8 +347,6 @@ describe('options page', () => {
     });
 
     it('refuses an emptied text language and keeps the stored one', async () => {
-      expect.hasAssertions();
-
       const user = userEvent.setup();
       const storage = await open({ stored: { apiKey: 'sk-ant-1', language: 'German' } });
 
@@ -378,8 +364,6 @@ describe('options page', () => {
     });
 
     it('clears the error once a language is picked', async () => {
-      expect.hasAssertions();
-
       const user = userEvent.setup();
       const storage = await open({ stored: { apiKey: 'sk-ant-1' } });
 
@@ -397,8 +381,6 @@ describe('options page', () => {
     });
 
     it('removes a cleared key', async () => {
-      expect.hasAssertions();
-
       const user = userEvent.setup();
       const storage = await open({
         stored: { apiKey: 'sk-ant-1', apiKeyOpenai: 'sk-proj-2', language: 'German' },
@@ -415,8 +397,6 @@ describe('options page', () => {
     });
 
     it('saves a language picked from the list and shows its label', async () => {
-      expect.hasAssertions();
-
       const user = userEvent.setup();
       const storage = await open({ stored: { apiKey: 'sk-ant-1' } });
 
@@ -431,8 +411,6 @@ describe('options page', () => {
     });
 
     it('treats an empty language field as the special value', async () => {
-      expect.hasAssertions();
-
       const user = userEvent.setup();
       const storage = await open({
         stored: {
@@ -452,8 +430,6 @@ describe('options page', () => {
     });
 
     it('keeps the stored languages when one names no known language', async () => {
-      expect.hasAssertions();
-
       const user = userEvent.setup();
       const storage = await open({ stored: { apiKey: 'sk-ant-1', language: 'German' } });
 
@@ -490,8 +466,6 @@ describe('options page', () => {
     });
 
     it('runs quick consecutive saves one after another', async () => {
-      expect.hasAssertions();
-
       const user = userEvent.setup();
       const storage = memoryStorage();
       const first = Promise.withResolvers<undefined>();
@@ -533,8 +507,6 @@ describe('options page', () => {
 
   describe('access to the API', () => {
     it('hides the grant button while access is granted', async () => {
-      expect.hasAssertions();
-
       await open({ permissions: fakePermissions(true) });
       await waitFor(() => {
         expect(screen.queryByRole('button', { name: /Allow access/u })).not.toBeInTheDocument();
@@ -570,8 +542,6 @@ describe('options page', () => {
     });
 
     it('hides the grant button once access is granted', async () => {
-      expect.hasAssertions();
-
       const user = userEvent.setup();
       const permissions = fakePermissions(false);
       permissions.request.mockImplementation(async () => {
@@ -588,8 +558,6 @@ describe('options page', () => {
     });
 
     it('follows access granted or withdrawn outside the page', async () => {
-      expect.hasAssertions();
-
       const permissions = fakePermissions(true);
       await open({ permissions });
 
@@ -781,8 +749,6 @@ describe('options page', () => {
     });
 
     it('shows only the latest test result when an older test answers last', async () => {
-      expect.hasAssertions();
-
       const user = userEvent.setup();
       const first = Promise.withResolvers<KeyCheck>();
       const second = Promise.withResolvers<KeyCheck>();
@@ -808,8 +774,6 @@ describe('options page', () => {
     });
 
     it('asks for API access first when it is missing', async () => {
-      expect.hasAssertions();
-
       const user = userEvent.setup();
       const permissions = fakePermissions(false);
       permissions.request.mockImplementation(async () => {
@@ -835,8 +799,6 @@ describe('options page', () => {
     });
 
     it('asks for access when it is not known yet for a just selected provider', async () => {
-      expect.hasAssertions();
-
       const user = userEvent.setup();
       const permissions = fakePermissions(true);
       const checkKey = vi.fn<CheckKey>(async () => Promise.resolve(WORKS));
@@ -856,8 +818,6 @@ describe('options page', () => {
     });
 
     it('runs one test at a time, also while the permission prompt is open', async () => {
-      expect.hasAssertions();
-
       const user = userEvent.setup();
       const permissions = fakePermissions(false);
       const prompt = Promise.withResolvers<boolean>();
@@ -885,8 +845,6 @@ describe('options page', () => {
     });
 
     it('recovers when the test itself fails', async () => {
-      expect.hasAssertions();
-
       const user = userEvent.setup();
       await open({
         stored: { apiKey: 'sk-ant-1' },
@@ -903,8 +861,6 @@ describe('options page', () => {
     });
 
     it('does not test without API access', async () => {
-      expect.hasAssertions();
-
       const user = userEvent.setup();
       const permissions = fakePermissions(false);
       const checkKey = vi.fn<CheckKey>(async () => Promise.resolve(WORKS));

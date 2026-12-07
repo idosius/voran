@@ -24,8 +24,6 @@ describe('languageLabel / languageFromLabel', () => {
   });
 
   it('round-trips every language', () => {
-    expect.hasAssertions();
-
     for (const language of LANGUAGES) {
       expect(languageFromLabel(languageLabel(language))).toBe(language);
     }

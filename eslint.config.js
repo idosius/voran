@@ -199,13 +199,10 @@ export default tseslint.config(
       // Kept with an option: prefer-describe-function-title wants describe(fn) titles, which valid-title
       // rejects by default as a title that is not a string.
       'vitest/valid-title': ['error', { allowArguments: true }],
-      // Kept with options: an expect.assertions(n) count only where a test could pass without running
-      // its expects (expects in a loop or a callback). Everywhere else the count catches nothing and
-      // has to be updated by hand with every added expect (it would be needed in about 250 tests).
-      'vitest/prefer-expect-assertions': [
-        'error',
-        { onlyFunctionsWithExpectInLoop: true, onlyFunctionsWithExpectInCallback: true },
-      ],
+      // Off: vitest.config.ts sets expect.requireAssertions, which fails every test that ran no expect.
+      // This rule would only add an expect.hasAssertions() line to tests with an expect in a callback or
+      // loop, which checks the same.
+      'vitest/prefer-expect-assertions': 'off',
       // Off: contradicts require-hook, which this config enables. Shared setup and teardown (storage,
       // stubbed globals, the DOM) must run in beforeEach/afterEach, and no-hooks bans those hooks.
       'vitest/no-hooks': 'off',

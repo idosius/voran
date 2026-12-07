@@ -5,6 +5,8 @@ export default defineConfig({
     environment: 'happy-dom',
     include: ['tests/**/*.test.ts'],
     setupFiles: ['tests/setup.ts'],
+    // A test in which no expect ran fails, such as a loop over an empty list.
+    expect: { requireAssertions: true },
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],
