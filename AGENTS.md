@@ -15,7 +15,7 @@ node eval/run.mjs --fake perfect    # free eval self-check (must fail)
 ANTHROPIC_API_KEY=... node eval/run.mjs --label NAME  # eval vs eval/results/baseline.json; --provider openai needs OPENAI_API_KEY too (judge stays Claude)
 ```
 
-Node: users need >= 22 (`engines`); development and CI use Node 26.5.0 from `mise.toml`, and CI also runs on Node 22. npm ^11.17 is enforced by `devEngines` (`EBADDEVENGINES` otherwise). Setup: `mise install`, then `npm ci`. In the Claude Code sandbox, `npm ci` fails with `EPERM` on `.idea` files inside `node_modules`: run it with the sandbox disabled. After rebuild, reload the extension (`chrome://extensions` / `about:debugging`) and the tab. Commits: Conventional Commits (`type(scope)!: subject`).
+Node: users need >= 22 (`engines`); development and CI use Node 26.5.0 from `mise.toml`, and CI also runs on Node 22. npm ^11.17 is enforced by `devEngines` (`EBADDEVENGINES` otherwise). Setup: `mise install`, then `npm ci`. `npm ci` works inside the Claude Code sandbox; the `iconv-lite` override exists because 0.6.3 ships a `.idea/` folder the sandbox may not delete (drop it once `web-ext`'s dependencies stop pinning 0.6). After rebuild, reload the extension (`chrome://extensions` / `about:debugging`) and the tab. Commits: Conventional Commits (`type(scope)!: subject`).
 
 ## Architecture
 
