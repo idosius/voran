@@ -1,3 +1,5 @@
+import * as z from './zod';
+
 export interface UnchangedSegment {
   readonly text: string;
 }
@@ -31,45 +33,65 @@ export type FixResponse =
   | { readonly ok: true; readonly result: FixResult }
   | { readonly ok: false; readonly error: string; readonly needsOptions: boolean };
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+const unchangedSegmentSchema = z.object({ text: z.string() });
+
+const changedSegmentSchema = z.object({
+  original: z.string(),
+  fixed: z.string(),
+  reason: z.string(),
+});
+
+/**
+Validates one segment. A value with an `original` key must be a complete correction: it is never
+read as an unchanged piece. Unknown keys are dropped.
+*/
+export const segmentSchema: z.ZodType<Segment> = z.union([
+  changedSegmentSchema,
+  unchangedSegmentSchema.extend({ original: z.never().optional() }),
+]);
+
+export const segmentListSchema: z.ZodType<Segment[]> = z.array(segmentSchema);
+
+export const fixResultSchema: z.ZodType<FixResult> = z.object({
+  fixed: z.string(),
+  segments: segmentListSchema,
+});
+
+/**
+Arguments of the `submit_correction` tool.
+*/
+export const segmentsInputSchema: z.ZodType<{ segments: Segment[] }> = z.object({
+  segments: segmentListSchema,
+});
+
+/**
+JSON Schema of the `submit_correction` arguments, as the model sees it. Built from the plain segment
+shapes, unchanged pieces first, without the parse-only guard against mixed shapes.
+*/
+const plainSegmentSchema = z.union([unchangedSegmentSchema, changedSegmentSchema]);
+
+export const segmentsInputJsonSchema: Record<string, unknown> = jsonSchemaOf(
+  z.object({ segments: z.array(plainSegmentSchema) }),
+);
+
+/**
+JSON Schema for tool arguments: the input shape, without the `$schema` key, which the APIs do not need.
+*/
+export function jsonSchemaOf(schema: z.ZodType): Record<string, unknown> {
+  const json = z.toJSONSchema(schema, { io: 'input' });
+  return Object.fromEntries(Object.entries(json).filter(([key]) => key !== '$schema'));
 }
 
-export function isStartMessage(value: unknown): value is StartMessage {
-  return (
-    isRecord(value) && value['type'] === 'voran:start' && typeof value['selectionText'] === 'string'
-  );
-}
+export const startMessageSchema: z.ZodType<StartMessage> = z.object({
+  type: z.literal('voran:start'),
+  selectionText: z.string(),
+});
 
-export function isBackgroundRequest(value: unknown): value is BackgroundRequest {
-  if (!isRecord(value)) {
-    return false;
-  }
-  if (value['type'] === 'voran:open-options') {
-    return true;
-  }
-  return value['type'] === 'voran:fix' && typeof value['text'] === 'string';
-}
+export const backgroundRequestSchema: z.ZodType<BackgroundRequest> = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('voran:fix'), text: z.string() }),
+  z.object({ type: z.literal('voran:open-options') }),
+]);
 
 export function isChangedSegment(value: Segment): value is ChangedSegment {
   return 'original' in value;
-}
-
-export function isSegment(value: unknown): value is Segment {
-  if (!isRecord(value)) {
-    return false;
-  }
-  // The two shapes are mutually exclusive: `isChangedSegment` tells them apart by `original`.
-  if ('original' in value) {
-    return (
-      typeof value['original'] === 'string' &&
-      typeof value['fixed'] === 'string' &&
-      typeof value['reason'] === 'string'
-    );
-  }
-  return typeof value['text'] === 'string';
-}
-
-export function isSegmentList(value: unknown): value is Segment[] {
-  return Array.isArray(value) && (value as unknown[]).every((item) => isSegment(item));
 }

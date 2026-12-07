@@ -5,11 +5,13 @@ import {
   type FixResult,
   type Segment,
   isChangedSegment,
-  isRecord,
-  isSegmentList,
+  jsonSchemaOf,
+  segmentsInputJsonSchema,
+  segmentsInputSchema,
 } from './messages';
 import { openaiAdapter } from './openai';
 import { PROVIDER_INFO, type ProviderId, keyOwner } from './providers';
+import * as z from './zod';
 
 export const TOOL_NAME = 'submit_correction';
 export const CONFIRM_TOOL_NAME = 'confirm_correct';
@@ -96,38 +98,12 @@ export function buildTools(): readonly Tool[] {
     {
       name: TOOL_NAME,
       description: 'Submit the text as ordered segments: unchanged pieces and corrections.',
-      schema: {
-        type: 'object',
-        properties: {
-          segments: {
-            type: 'array',
-            items: {
-              anyOf: [
-                {
-                  type: 'object',
-                  properties: { text: { type: 'string' } },
-                  required: ['text'],
-                },
-                {
-                  type: 'object',
-                  properties: {
-                    original: { type: 'string' },
-                    fixed: { type: 'string' },
-                    reason: { type: 'string' },
-                  },
-                  required: ['original', 'fixed', 'reason'],
-                },
-              ],
-            },
-          },
-        },
-        required: ['segments'],
-      },
+      schema: segmentsInputJsonSchema,
     },
     {
       name: CONFIRM_TOOL_NAME,
       description: 'Call when the text is already entirely correct and needs no changes.',
-      schema: { type: 'object', properties: {} },
+      schema: jsonSchemaOf(z.object({})),
     },
   ];
 }
@@ -169,10 +145,8 @@ function parseToolCalls(calls: readonly ToolCall[], original: string): FixResult
   if (call?.name === CONFIRM_TOOL_NAME) {
     return { fixed: original, segments: [] };
   }
-  const input = call?.input;
-  return isRecord(input) && isSegmentList(input['segments'])
-    ? fromSegments(input['segments'], original)
-    : undefined;
+  const input = segmentsInputSchema.safeParse(call?.input);
+  return input.success ? fromSegments(input.data.segments, original) : undefined;
 }
 
 /**
@@ -338,9 +312,10 @@ export async function isOutOfQuota(response: Response): Promise<boolean> {
   }
 }
 
+const quotaErrorSchema = z.object({ error: z.object({ code: z.literal('insufficient_quota') }) });
+
 function hasQuotaCode(body: unknown): boolean {
-  const error = isRecord(body) ? body['error'] : undefined;
-  return isRecord(error) && error['code'] === 'insufficient_quota';
+  return quotaErrorSchema.safeParse(body).success;
 }
 
 interface WireRequest {

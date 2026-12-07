@@ -25,6 +25,18 @@ export default tseslint.config(
         { property: 'outerHTML', message: 'Build DOM with createElement/textContent.' },
         { property: 'insertAdjacentHTML', message: 'Build DOM with createElement/textContent.' },
       ],
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'zod',
+              message:
+                "Import `z` from src/zod.ts, which turns off Zod's eval probe (blocked by the extension CSP).",
+            },
+          ],
+        },
+      ],
       '@typescript-eslint/switch-exhaustiveness-check': [
         'error',
         { requireDefaultForNonUnion: true },
@@ -50,8 +62,8 @@ export default tseslint.config(
         { ignore: [-1, 0, 1], ignoreReadonlyClassProperties: true },
       ],
 
-      // `x` and `y` are the standard names for coordinates.
-      'id-length': ['error', { properties: 'never' }],
+      // `x` and `y` are the standard names for coordinates; `z` is Zod's conventional namespace.
+      'id-length': ['error', { properties: 'never', exceptions: ['z'] }],
       // Function declarations are hoisted, so reading top-down is safe.
       'no-use-before-define': 'off',
       '@typescript-eslint/no-use-before-define': ['error', { functions: false }],
@@ -85,6 +97,11 @@ export default tseslint.config(
       'unicorn/consistent-boolean-name': 'off',
       'unicorn/no-null': 'off',
     },
+  },
+  {
+    // The one module allowed to import Zod directly.
+    files: ['src/zod.ts'],
+    rules: { '@typescript-eslint/no-restricted-imports': 'off' },
   },
   {
     files: ['tests/**/*.ts'],

@@ -1,6 +1,7 @@
 import { MODELS } from './constants';
 import type { Settings } from './languages';
-import { type FixResult, isRecord, isSegmentList } from './messages';
+import { type FixResult, fixResultSchema } from './messages';
+import * as z from './zod';
 
 /**
 The subset of `chrome.storage.StorageArea` the cache needs, so tests can pass an in-memory store.
@@ -21,13 +22,10 @@ interface Entry {
   readonly result: FixResult;
 }
 
-function isFixResult(value: unknown): value is FixResult {
-  return isRecord(value) && typeof value['fixed'] === 'string' && isSegmentList(value['segments']);
-}
+const entrySchema: z.ZodType<Entry> = z.object({ key: z.string(), result: fixResultSchema });
 
-function isEntry(value: unknown): value is Entry {
-  return isRecord(value) && typeof value['key'] === 'string' && isFixResult(value['result']);
-}
+// Entries are checked one by one, so a single unreadable entry does not discard the rest.
+const storedEntriesSchema = z.array(z.unknown()).catch([]);
 
 async function cacheKey(text: string, settings: Settings): Promise<string> {
   // The model and settings are part of the key: a change to either must not serve an old answer.
@@ -62,7 +60,10 @@ export function createFixCache(store: CacheStore, limit: number = DEFAULT_LIMIT)
   async function load(): Promise<Entry[]> {
     const items = await store.get(CACHE_STORAGE_KEY);
     const stored = items[CACHE_STORAGE_KEY];
-    return Array.isArray(stored) ? (stored as unknown[]).filter((item) => isEntry(item)) : [];
+    return storedEntriesSchema.parse(stored).flatMap((item) => {
+      const entry = entrySchema.safeParse(item);
+      return entry.success ? [entry.data] : [];
+    });
   }
 
   async function save(added: readonly Entry[]): Promise<void> {

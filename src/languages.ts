@@ -1,5 +1,5 @@
-import { isRecord } from './messages';
-import { DEFAULT_PROVIDER, type ProviderId, isProviderId } from './providers';
+import { DEFAULT_PROVIDER, type ProviderId, providerIdSchema } from './providers';
+import * as z from './zod';
 
 export interface Language {
   // English name; used verbatim in the prompt and as the stored value.
@@ -81,10 +81,6 @@ export const LANGUAGES: readonly Language[] = [
 
 const SEPARATOR = ' — ';
 
-function findLanguage(id: string): Language | undefined {
-  return LANGUAGES.find((language) => language.id === id);
-}
-
 /**
 Text shown in the options inputs: "German — Deutsch", or just the name when both are the same.
 */
@@ -110,22 +106,19 @@ export function languageFromLabel(text: string): Language | undefined {
       });
 }
 
-function knownLanguage(value: unknown): string | undefined {
-  return typeof value === 'string' ? findLanguage(value)?.id : undefined;
-}
+const knownLanguageSchema = z.enum(LANGUAGES.map((language) => language.id));
+
+const storedSettingsSchema = z.object({
+  language: z.union([knownLanguageSchema, z.undefined()]).catch(undefined),
+  reasonLanguage: z
+    .union([z.literal(SAME_LANGUAGE), knownLanguageSchema])
+    .catch(DEFAULT_SETTINGS.reasonLanguage),
+  provider: providerIdSchema.catch(DEFAULT_SETTINGS.provider),
+});
 
 /**
 Validates stored values, so arbitrary stored text never reaches the prompt. A text language that is not a known language is undefined: the user must pick one. Other settings fall back to their defaults.
 */
 export function normalizeSettings(raw: unknown): StoredSettings {
-  const record = isRecord(raw) ? raw : {};
-  const { reasonLanguage } = record;
-  return {
-    language: knownLanguage(record['language']),
-    reasonLanguage:
-      reasonLanguage === SAME_LANGUAGE
-        ? SAME_LANGUAGE
-        : (knownLanguage(reasonLanguage) ?? DEFAULT_SETTINGS.reasonLanguage),
-    provider: isProviderId(record['provider']) ? record['provider'] : DEFAULT_SETTINGS.provider,
-  };
+  return storedSettingsSchema.catch(storedSettingsSchema.parse({})).parse(raw);
 }

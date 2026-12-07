@@ -1,5 +1,5 @@
 import { runCorrection } from './flow';
-import { type BackgroundRequest, type FixResponse, isStartMessage } from './messages';
+import { type BackgroundRequest, type FixResponse, startMessageSchema } from './messages';
 import type { Point } from './modal';
 import { type Target, captureTarget } from './replace';
 
@@ -40,10 +40,12 @@ function init(): void {
     { capture: true },
   );
 
-  chrome.runtime.onMessage.addListener((message: unknown) => {
-    if (!isStartMessage(message)) {
+  chrome.runtime.onMessage.addListener((raw: unknown) => {
+    const parsed = startMessageSchema.safeParse(raw);
+    if (!parsed.success) {
       return;
     }
+    const message = parsed.data;
     const captured = state.target ?? captureTarget(document);
     const { point } = state;
     state.target = null;
