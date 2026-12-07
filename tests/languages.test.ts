@@ -62,6 +62,8 @@ describe(normalizeSettings, () => {
   it('leaves the text language unset and falls back to defaults for anything else', () => {
     const unset = { ...DEFAULT_SETTINGS, language: undefined };
 
+    // Nothing stored: the defaults, without a language key. Stored but invalid: language undefined.
+    // Callers only read `settings.language`, so both mean "unset".
     expect(normalizeSettings(undefined)).toStrictEqual(DEFAULT_SETTINGS);
     expect(
       normalizeSettings({

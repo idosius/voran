@@ -1,15 +1,18 @@
 import '@testing-library/jest-dom/vitest';
-import { afterEach, vi } from 'vitest';
+import { afterEach, beforeEach, vi } from 'vitest';
 
 afterEach(() => {
   document.body.replaceChildren();
 });
 
 // Tests never reach the live Anthropic or OpenAI APIs: code that falls back to the global fetch fails
-// here instead of spending money. Pass a mocked fetch.
-vi.stubGlobal('fetch', async (): Promise<Response> =>
-  Promise.reject(new Error('Tests must not use the network: pass a mocked fetch.')),
-);
+// here instead of spending money. Pass a mocked fetch. Stubbed before every test, because a test's
+// `vi.unstubAllGlobals()` also removes this stub.
+beforeEach(() => {
+  vi.stubGlobal('fetch', async (): Promise<Response> =>
+    Promise.reject(new Error('Tests must not use the network: pass a mocked fetch.')),
+  );
+});
 
 // Happy-dom lacks the Popover API. The top layer has no visible effect in a test DOM, so showing and
 // hiding only need to exist.
