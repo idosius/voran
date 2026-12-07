@@ -61,27 +61,16 @@ describe(inlineDiff, () => {
   });
 });
 
-describe('inlineDiff in other scripts', () => {
+describe('inlineDiff with accented letters', () => {
   it.each([
-    ['Я люблю яблоки', 'Я люблю яблоко', 'яблоки', 'яблоко'],
-    ['Η γάτα τρώει', 'Η γάτα τρώγει', 'τρώει', 'τρώγει'],
+    ['Ça coûte trop cher', 'Ça coûtait trop cher', 'coûte', 'coûtait'],
+    ['Tôi thích ăn táo', 'Tôi thích ăn tảo', 'táo', 'tảo'],
   ])('replaces whole words, not letters: %j', (original, fixed, removed, added) => {
     const changes = inlineDiff(original, fixed).filter((part) => part.kind !== 'equal');
 
     expect(changes).toStrictEqual([
       { kind: 'remove', text: removed },
       { kind: 'add', text: added },
-    ]);
-  });
-});
-
-describe('inlineDiff without spaces', () => {
-  it('splits Chinese text into words', () => {
-    const parts = inlineDiff('我喜欢苹果和香蕉', '我喜欢橙子和香蕉');
-
-    expect(parts.filter((part) => part.kind !== 'equal')).toStrictEqual([
-      { kind: 'remove', text: '苹果' },
-      { kind: 'add', text: '橙子' },
     ]);
   });
 });

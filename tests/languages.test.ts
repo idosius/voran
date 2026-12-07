@@ -32,7 +32,7 @@ describe('languageLabel / languageFromLabel', () => {
   it('accepts English or native names in any case', () => {
     expect(languageFromLabel('  german ')?.id).toBe('German');
     expect(languageFromLabel('DEUTSCH')?.id).toBe('German');
-    expect(languageFromLabel('日本語')?.id).toBe('Japanese');
+    expect(languageFromLabel('ESPAÑOL')?.id).toBe('Spanish');
   });
 
   it('rejects unknown or empty text', () => {
@@ -73,5 +73,12 @@ describe(normalizeSettings, () => {
     // There is no auto-detect, and "same" is valid only for the reason language.
     expect(normalizeSettings({ language: 'auto', reasonLanguage: 'auto' })).toStrictEqual(unset);
     expect(normalizeSettings({ language: 'same' })).toStrictEqual(unset);
+  });
+
+  it('drops languages no longer supported', () => {
+    expect(normalizeSettings({ language: 'Japanese', reasonLanguage: 'Arabic' })).toStrictEqual({
+      ...DEFAULT_SETTINGS,
+      language: undefined,
+    });
   });
 });

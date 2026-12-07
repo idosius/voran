@@ -126,7 +126,7 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVER_ERROR = 500;
-// Non-Latin scripts can need more than one token per character.
+// Accented words and selections in other scripts can need more than one token per character.
 const TOKENS_PER_CHAR = 2;
 const OUTPUT_OVERHEAD_TOKENS = 2000;
 
@@ -321,8 +321,8 @@ export async function fixText(
     system: buildSystemPrompt(settings),
     text,
     // Output is at most about as long as the input, plus room for the per-segment JSON, the
-    // reasons, the tool-call wrapper and the model's thinking. Non-Latin scripts can need more
-    // than one token per character, so the input length is doubled.
+    // reasons, the tool-call wrapper and the model's thinking. Accented words and selections in
+    // other scripts can need more than one token per character, so the input length is doubled.
     maxTokens: text.length * TOKENS_PER_CHAR + THINKING_TOKENS + OUTPUT_OVERHEAD_TOKENS,
     tools: buildTools(),
     forceTool: false,

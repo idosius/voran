@@ -7,8 +7,8 @@ export interface DiffSegment {
   readonly text: string;
 }
 
-// Unicode word boundaries: whole words in every script, including those written without spaces
-// (Chinese, Japanese, Thai). Whitespace and punctuation come out as their own tokens.
+// Unicode word boundaries: whole words, including apostrophes and accented letters. Whitespace and
+// punctuation come out as their own tokens.
 const SEGMENTER = new Intl.Segmenter(undefined, { granularity: 'word' });
 
 function tokenize(text: string): string[] {

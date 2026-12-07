@@ -148,10 +148,9 @@ Make an HTML file with a `<textarea>`, an `<input>`, a `<div contenteditable>` a
 - [ ] No API key: error with an **Open options** button.
 - [ ] Selection over 8000 characters: error, no request sent.
 - [ ] Selection inside an iframe works.
-- [ ] Options: typing "deu" or "日本" filters the language list; unknown text then leaving the field shows an error and saves nothing; changes save automatically, with no "Saved" message, and survive reloading the options page.
+- [ ] Options: typing "deu" or "espa" filters the language list; unknown text then leaving the field shows an error and saves nothing; changes save automatically, with no "Saved" message, and survive reloading the options page.
 - [ ] Options: the eye button shows and hides the key. **Test key** with a good key shows "✓ Your Anthropic key works."; with a wrong key, an explanation; with the other provider's key, "This is an OpenAI key…" and no request is sent. The result clears when you edit the key or switch provider.
 - [ ] Required fields: on a fresh profile the API key and text language fields are empty, marked "(required)" and outlined in blue, with no error. Clearing a set language shows "Choose the language you write in." in red and keeps the old one. Clearing the key shows "Paste your Anthropic API key." in red, which goes away as soon as you type. Correcting without a language shows "No text language set." with an **Open options** button. With language = Spanish and explanations = Same as text, Spanish text is corrected with Spanish reasons.
-- [ ] Arabic or Hebrew text renders right-to-left in the dialog.
 - [ ] Page dialogs: add a `<dialog>` holding a `<textarea>` to the test page and open it with `showModal()`. Correcting text in it works: the pill, the Voran dialog and the toast appear above the page dialog, and the Voran dialog takes clicks and keys.
 - [ ] Keyboard: Tab stays inside the Voran dialog. After Cancel, Esc or a click outside, focus returns to where it was.
 - [ ] Tooltip: the pointer can move from a correction onto its tooltip without it closing. With a tooltip open, the first Esc closes only the tooltip, the second the dialog.
@@ -181,7 +180,7 @@ tsconfig.node.json   strict config for build and tool configs
 - Firefox removes a temporary add-on when it restarts. Firefox for Android has no context menus, so Voran doesn't work there.
 - You can check up to 8000 characters at a time.
 - Voran corrects text only in the language you set. Text that is clearly in another language comes back unchanged, and text that mixes languages is not supported. Change the setting to correct another language.
-- About 45 languages are listed; more can be added in `src/languages.ts`.
+- Only languages written in the Latin alphabet are supported; 29 are listed in `src/languages.ts`.
 - Text inside a page's own shadow DOM can't be replaced in place; the fixed text is copied instead.
 - Read-only and disabled fields are never changed; the fixed text is copied instead.
 - A correction gives up after 60 seconds. That includes one automatic retry if the model answers without using its tools.

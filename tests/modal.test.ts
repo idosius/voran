@@ -34,8 +34,10 @@ describe('modal', () => {
       );
     });
 
-    it('lets the text direction follow the content', () => {
-      createModal(document).showResult('مرحبا', 'مرحبا بك', []);
+    it('keeps text left-to-right on a right-to-left page', () => {
+      document.documentElement.dir = 'rtl';
+      createModal(document).showResult('Hello world.', 'Hello, world.', []);
+      document.documentElement.removeAttribute('dir');
 
       expect(within(shadowRoot()).getByRole('group', { name: 'Corrected text' })).toHaveAttribute(
         'dir',

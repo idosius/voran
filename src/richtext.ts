@@ -56,7 +56,7 @@ const BLOCK_TAGS = new Set([
 const NBSP = '\u{A0}';
 const COLLAPSIBLE = new Set([' ', '\t', '\n', '\r', '\f']);
 // Zero-width space and BOM: editors use them as invisible cursor placeholders. The joiners
-// (U+200C, U+200D) carry meaning in Persian, Indic scripts and emoji, so they stay.
+// (U+200C, U+200D) carry meaning in emoji, so they stay.
 const INVISIBLE = new Set(['\u{200B}', '\u{FEFF}']);
 
 function blockOf(node: Node, root: Node): Element | null {
