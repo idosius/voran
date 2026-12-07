@@ -15,7 +15,7 @@ node eval/run.mjs --fake perfect    # free eval self-check (must fail)
 ANTHROPIC_API_KEY=... node eval/run.mjs --label NAME  # eval vs eval/results/baseline.json; --provider openai needs OPENAI_API_KEY too (judge stays Claude)
 ```
 
-Node: users need >= 22 (`engines`); development and CI use Node 26.5.0 from `mise.toml`, and CI also runs on Node 22. npm ^11.17 is enforced by `devEngines` (`EBADDEVENGINES` otherwise). Setup: `mise install`, then `npm ci`. `npm ci` works inside the Claude Code sandbox; the `iconv-lite` override exists because 0.6.3 ships a `.idea/` folder the sandbox may not delete (drop it once `web-ext`'s dependencies stop pinning 0.6). After rebuild, reload the extension (`chrome://extensions` / `about:debugging`) and the tab. Commits: Conventional Commits (`type(scope)!: subject`).
+Node: >= 26 (`engines`); development and CI use Node 26.5.0 from `mise.toml`. npm ^11.17 is enforced by `devEngines` (`EBADDEVENGINES` otherwise). Setup: `mise install`, then `npm ci`. `npm ci` works inside the Claude Code sandbox; the `iconv-lite` override exists because 0.6.3 ships a `.idea/` folder the sandbox may not delete (drop it once `web-ext`'s dependencies stop pinning 0.6). After rebuild, reload the extension (`chrome://extensions` / `about:debugging`) and the tab. Commits: Conventional Commits (`type(scope)!: subject`). PR descriptions: fill in `.github/pull_request_template.md`.
 
 ## Architecture
 
@@ -35,23 +35,16 @@ Flow: menu click (`background.ts`) -> `voran:start` to the clicked frame (inject
 
 - ESLint enables every rule (exceptions with reasons in `eslint.config.js`): explicit return types, no non-null assertions, `strict-boolean-expressions`, no `console`, no `innerHTML`/`outerHTML`/`insertAdjacentHTML` (use `createElement`/`textContent`).
 - tsconfig maximally strict: `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `erasableSyntaxOnly` (no enums/namespaces/parameter properties), `verbatimModuleSyntax` (`import type`), `isolatedDeclarations` (explicit exported types, incl. defaulted params). `tsconfig.node.json` (build/config files) drops `isolatedDeclarations` and keeps `skipLibCheck`.
-- Prettier: single quotes, width 100, trailing commas.
 - `background.ts`, `content.ts`, `options.ts` only wire `chrome.*` into `fixhandler.ts`/`flow.ts`/`optionspage.ts`; untested, excluded from coverage. Put new logic in testable modules: coverage thresholds 90% lines/functions/statements, 85% branches (happy-dom, mocked `fetch`).
 - happy-dom lacks top layer, popovers, Esc close requests; `tests/setup.ts` shims the last two.
-- **Tests always use Testing Library**: query by role/text/label (`screen`, `within`; modal: `within(shadowRoot())`), `user-event`, jest-dom matchers. **Never** `querySelector*`, `getElementsBy*`, `firstChild`, `closest` or other raw DOM traversal. For unreachable nodes (Range text nodes, `<voran-root>` host) use or extend `textNodeOf`/`hosts` in `tests/helpers.ts` (also `memoryStorage`, `fakePermissions`, `mountOptionsPage`). If a role query fails, add an accessible role/label in `src/`, not a class selector.
+- Tests: lint enforces Testing Library (`testing-library/*`, `jest-dom/*`). Modal queries: `within(shadowRoot())`. Nodes no role query reaches (Range text nodes, `<voran-root>` host): use or extend `textNodeOf`/`hosts` in `tests/helpers.ts` (also `memoryStorage`, `fakePermissions`, `mountOptionsPage`). If a role query fails, add an accessible role/label in `src/`, not a class selector.
 
 ## Boundaries (never without an explicit request)
 
 - No publishing: never upload to the Chrome Web Store or addons.mozilla.org, never create tags or GitHub releases.
-- No pushes to `main`, no force-push, no branch deletion, no changes to GitHub settings, secrets or branch protection. `.claude/hooks/guard-git-push.sh` (PreToolUse) blocks these pushes.
-- Secrets: never read, print or commit `.env*`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or any API key. Tests mock `fetch`; never call the live Anthropic/OpenAI APIs from tests.
+- No changes to GitHub settings, secrets or branch protection.
 - Paid API calls: `node eval/run.mjs` without `--fake` spends real money on live APIs; run it only when asked.
-- Oracle: never weaken tests to get green (no `.skip`/`.only`, deleted tests, lowered coverage thresholds, relaxed ESLint/tsconfig rules). `.github/workflows/` is write-protected for agents (file tools and sandboxed Bash); CI's `oracle-guard` job fails PRs that touch these without the `oracle-change` label.
 
 ## Parallel agents
 
 One checkout per agent: `claude --worktree <name>` or `git worktree add ../voran-<task> -b <branch>`, then `npm ci` there. `.worktreeinclude` lists the untracked files a new worktree copies (`.env`, `.claude/settings.local.json`). Each worktree builds its own `dist/`.
-
-## Pull requests
-
-CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm run check`, `npm run build`, `npm run lint:firefox` on every PR, on Node 26.5.0 and Node 22. Fill in `.github/pull_request_template.md` with the exact commands run and their results.

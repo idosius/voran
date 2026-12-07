@@ -14,7 +14,7 @@ Works in Chrome, Firefox and other Chromium browsers like Edge, Brave, Opera and
 
 ## Requirements
 
-- Node.js 22 or newer
+- Node.js 26 or newer
 - Chrome 123 or newer (or another Chromium browser based on version 123 or newer), or desktop Firefox 140 or newer
 - An API key from Anthropic or OpenAI
 

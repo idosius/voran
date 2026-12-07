@@ -3,6 +3,7 @@ import prettier from 'eslint-config-prettier';
 import jestDom from 'eslint-plugin-jest-dom';
 import testingLibrary from 'eslint-plugin-testing-library';
 import unicorn from 'eslint-plugin-unicorn';
+import vitest from '@vitest/eslint-plugin';
 import tseslint from 'typescript-eslint';
 
 const SCHEMAS = 'Reuse the schemas in messages.ts, providers.ts and languages.ts where they fit.';
@@ -144,6 +145,16 @@ export default tseslint.config(
     // The one module allowed to import Zod directly.
     files: ['src/zod.ts'],
     rules: { '@typescript-eslint/no-restricted-imports': 'off' },
+  },
+  {
+    // Keeps every test running: no .only, .skip, x/f prefixes or .todo placeholders.
+    files: ['src/**/*.ts', 'tests/**/*.ts'],
+    plugins: { vitest },
+    rules: {
+      'vitest/no-focused-tests': 'error',
+      'vitest/no-disabled-tests': 'error',
+      'vitest/warn-todo': 'error',
+    },
   },
   {
     files: ['tests/**/*.ts'],

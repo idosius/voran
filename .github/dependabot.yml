@@ -10,7 +10,7 @@ updates:
       default-days: 7
     open-pull-requests-limit: 5
     ignore:
-      # Types must match the oldest supported Node (engines >=22).
+      # Types must match the oldest supported Node (engines >=26).
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
     groups:
