@@ -20,5 +20,5 @@ Add this line to the description of your pull request to confirm:
 ## Before opening a pull request
 
 - Run `npm run check` (typecheck, lint, format check and tests) and make sure it passes.
-- Use [Conventional Commits](https://www.conventionalcommits.org/) for commit messages, for example `fix(replace): keep undo stack in contenteditable`.
+- Use [Conventional Commits](https://www.conventionalcommits.org/) for commit messages, for example `fix(replace): keep undo stack in contenteditable`. Don't change the version in `package.json`: a merged version bump publishes a release.
 - Follow the conventions in [AGENTS.md](AGENTS.md), including the Testing Library rules for tests.

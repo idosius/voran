@@ -14,33 +14,36 @@ Works in Chrome, Firefox and other Chromium browsers like Edge, Brave, Opera and
 
 ## Requirements
 
-- Node.js 26 or newer
 - Chrome 148 or newer (or another Chromium browser based on version 148 or newer), or desktop Firefox 140 or newer
 - An API key from Anthropic or OpenAI
+- Only to build it yourself: Node.js 26 or newer
 
 ## Install
 
-Build the extension:
-
-```sh
-npm install
-npm run build
-```
-
-This creates one folder per browser: `dist/chrome/` and `dist/firefox/`.
-
-**Chrome and other Chromium browsers**
-
-1. Open the extensions page (`chrome://extensions` in Chrome, `edge://extensions` in Edge, `brave://extensions` in Brave) and turn on **Developer mode**.
-2. Click **Load unpacked** and pick the `dist/chrome/` folder.
-
-Voran is tested in Chrome. Edge, Brave, Opera and Vivaldi use the same extension system, so the `dist/chrome/` build should work there too.
+Download Voran from the [latest release](https://github.com/idosius/voran/releases/latest). No build needed.
 
 **Firefox**
 
-Run `npm run start:firefox`. This opens a fresh Firefox profile with Voran already loaded.
+Click `voran-firefox-<version>.xpi` on the release page and confirm when Firefox asks to add Voran. The add-on is signed by Mozilla, stays installed after a restart, and updates itself when a new release comes out.
 
-Or load it into your own Firefox: open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and pick `dist/firefox/manifest.json`. Firefox removes temporary add-ons when it restarts.
+**Chrome and other Chromium browsers**
+
+1. Download `voran-chrome-<version>.zip` and unzip it into a folder you'll keep (Chrome loads Voran from there, so don't delete it).
+2. Open the extensions page (`chrome://extensions` in Chrome, `edge://extensions` in Edge, `brave://extensions` in Brave) and turn on **Developer mode**.
+3. Click **Load unpacked** and pick the unzipped folder.
+
+Chrome doesn't update an unpacked extension. To update, unzip the new release over the same folder and click the reload icon on Voran's card.
+
+Voran is tested in Chrome. Edge, Brave, Opera and Vivaldi use the same extension system, so the Chrome build should work there too.
+
+**Build from source**
+
+```sh
+npm ci
+npm run build
+```
+
+This creates one folder per browser: `dist/chrome/` and `dist/firefox/`. Load `dist/chrome/` with **Load unpacked** as above. For Firefox, run `npm run start:firefox` (a fresh Firefox profile with Voran loaded), or open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and pick `dist/firefox/manifest.json`. Firefox removes temporary add-ons when it restarts.
 
 ## Setup
 
@@ -103,7 +106,7 @@ This rebuilds `dist/chrome/` and `dist/firefox/` whenever a source file changes.
 
 After each rebuild, reload the extension (Chrome: the reload icon on `chrome://extensions`; Firefox: **Reload** on `about:debugging`, or nothing if you use `npm run start:firefox`), then reload the tab you're testing in.
 
-There is only one `manifest.json`. `build.mjs` derives the Firefox version from it: the background script runs as an event page (`background.scripts`), `minimum_chrome_version` is dropped, and `browser_specific_settings.gecko` adds the add-on ID `voran@voran` and the minimum Firefox version.
+There is only one `manifest.json`. `build.mjs` derives the Firefox version from it: the background script runs as an event page (`background.scripts`), `minimum_chrome_version` is dropped, `version` comes from `package.json` (in both builds), and `browser_specific_settings.gecko` adds the add-on ID `voran@voran`, the minimum Firefox version and the `update_url` for self-hosted updates (hence `--self-hosted` in `npm run lint:firefox`).
 
 Where to debug:
 
@@ -120,11 +123,17 @@ Where to debug:
 | `npm run format:check` | Prettier (`npm run format` to fix)                                  |
 | `npm test`             | Vitest with happy-dom and coverage thresholds                       |
 | `npm run check`        | All of the above                                                    |
-| `npm run lint:firefox` | `web-ext lint` on `dist/firefox/` (build first)                     |
+| `npm run lint:firefox` | `web-ext lint --self-hosted` on `dist/firefox/` (build first)       |
 
 ESLint runs with `--max-warnings 0`. `innerHTML`, `outerHTML` and `insertAdjacentHTML` are errors.
 
 The Firefox manifest also has `gecko_android` with a minimum of 142, the first Firefox for Android version that supports `data_collection_permissions`. It's there only so `npm run lint:firefox` passes without warnings. Voran doesn't run on Android (Firefox for Android has no context menus), and desktop Firefox ESR 140 stays the minimum.
+
+### Releasing
+
+To release, run `npm version patch` (or `minor`, `major`) in a pull request. The version lives only in `package.json`: `npm version` updates it and the lockfile, `build.mjs` writes it into the built manifests, and `.npmrc` stops `npm version` from tagging (the workflow makes the tag). AMO signs each version only once, so every release needs a new one. When the PR is merged, `.github/workflows/release.yml` sees that no `v<version>` tag exists yet. It runs `npm run check`, builds with `npm run build:release` (minified, no sourcemaps), signs the Firefox add-on on addons.mozilla.org's unlisted channel (with the source zip for review), then creates the tag and a GitHub release with generated notes and `voran-chrome-<version>.zip`, `voran-firefox-<version>.xpi`, `voran-source-<version>.zip` and `updates.json`. A push that doesn't change the version releases nothing. The Firefox build's `update_url` points at the latest release's `updates.json`, so installed copies update themselves.
+
+The workflow needs the repository secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` (an addons.mozilla.org API key).
 
 ### Unit tests
 
@@ -158,6 +167,7 @@ Make an HTML file with a `<textarea>`, an `<input>`, a `<div contenteditable>` a
 - [ ] Reduced motion (system setting): the pending spinner turns slowly instead of stopping.
 - [ ] Options: typing an API key does not make the browser offer to save a password.
 - [ ] Fresh install: the options page opens by itself.
+- [ ] Release build (`npm run build:release`): same checks pass; `dist/` has no `.map` files.
 - [ ] API access: revoke "Access your data for api.anthropic.com" in `about:addons` > Voran > Permissions (Firefox). Voran shows an error with an **Open options** button; an already-open options page shows **Allow access to api.anthropic.com** without reloading. Dismissing the prompt shows "Permission was not given."; granting hides the button and corrections work again. Cached text and text without letters still give their normal result while access is revoked.
 
 ## Project layout

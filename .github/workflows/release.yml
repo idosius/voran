@@ -1,0 +1,99 @@
+name: Release
+
+# Publishes a release when a push to main carries a version (package.json) that has no
+# v<version> tag yet: builds, signs the Firefox add-on (AMO unlisted channel), then creates the tag
+# and the GitHub release with all files attached. To release, run `npm version patch|minor|major`
+# in a pull request.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check for a new version
+        id: version
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            echo "v$version is already released."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.version.outputs.new == 'true'
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - if: steps.version.outputs.new == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ hashFiles('package-lock.json') }}
+      - if: steps.version.outputs.new == 'true'
+        run: npm ci
+      - if: steps.version.outputs.new == 'true'
+        run: npm run check
+      - if: steps.version.outputs.new == 'true'
+        run: npm run build:release
+      - if: steps.version.outputs.new == 'true'
+        run: npm run lint:firefox
+
+      - name: Package Chrome build and source
+        if: steps.version.outputs.new == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p artifacts
+          npx web-ext build --source-dir dist/chrome --artifacts-dir artifacts --filename "voran-chrome-$VERSION.zip"
+          git archive --format zip -o "artifacts/voran-source-$VERSION.zip" HEAD
+
+      - name: Sign Firefox add-on (AMO unlisted)
+        if: steps.version.outputs.new == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          npx web-ext sign --channel unlisted --source-dir dist/firefox --artifacts-dir signed \
+            --upload-source-code "artifacts/voran-source-$VERSION.zip" \
+            --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" \
+            --approval-timeout 1800000
+          xpi=$(find signed -name '*.xpi' -print -quit)
+          test -n "$xpi"
+          mv "$xpi" "artifacts/voran-firefox-$VERSION.xpi"
+
+      - name: Write Firefox update manifest
+        if: steps.version.outputs.new == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          node -e '
+            const { VERSION, GITHUB_REPOSITORY } = process.env;
+            const link = `https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/voran-firefox-${VERSION}.xpi`;
+            const updates = { addons: { "voran@voran": { updates: [{ version: VERSION, update_link: link }] } } };
+            require("node:fs").writeFileSync("artifacts/updates.json", JSON.stringify(updates, null, 2) + "\n");
+          '
+
+      - name: Create tag and release
+        if: steps.version.outputs.new == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" artifacts/* --target "$GITHUB_SHA" \
+            --title "v$VERSION" --generate-notes

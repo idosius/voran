@@ -1,7 +1,6 @@
 {
   "manifest_version": 3,
   "name": "Voran",
-  "version": "1.0.0",
   "description": "Correct selected text in any language with Claude or OpenAI.",
   "icons": {
     "16": "icons/icon-16.png",

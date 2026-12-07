@@ -69,7 +69,7 @@ Done (dev build): items 1, 2, the plain `chrome.*` choice in 3, and the `web-ext
    - `execCommand('insertText')` behaviour in Firefox textarea/contenteditable: verify undo stack; `navigator.clipboard.writeText` needs user activation in content scripts, keep the `execCommand('copy')` fallback.
    - Shadow-root dialog styling (`<voran-root>`): check `:host`, `focus-visible`, `forced-colors` in Firefox.
 4. Tooling: ~~`lint:firefox` and `start:firefox` scripts~~ (done); CI builds both targets and lints the Firefox package. Manual checklist runs on both browsers.
-5. Release: AMO listing (source-code submission instructions because of bundling: document `npm ci && npm run build`, output in `dist/firefox`), privacy text, screenshots.
+5. Release: ~~self-hosted signed build~~ (done: `release.yml` signs on AMO's unlisted channel with the source zip). Still open: AMO listing (source-code submission instructions because of bundling: document `npm ci && npm run build`, output in `dist/firefox`), privacy text, screenshots.
 
 ## Phase 3 — Security
 
@@ -77,7 +77,7 @@ Done (dev build): items 1, 2, the plain `chrome.*` choice in 3, and the `web-ext
 2. Call `chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })` in `background.ts` so content scripts cannot read the API key. Only background and options read it today.
 3. Validate `sender.id === chrome.runtime.id` and `sender.tab` for `voran:fix` in `background.ts`; keep `backgroundRequestSchema` validation.
 4. Explicit `content_security_policy.extension_pages` (`script-src 'self'; object-src 'self'`).
-5. Release build: no sourcemaps in the zip, minify. Keep them in dev.
+5. ~~Release build~~ (done): `npm run build:release` minifies and drops sourcemaps; dev keeps them.
 6. Supply chain: `npm audit --omit=dev` in CI; lockfile committed; `diff` is the only runtime dependency.
    6b. Multi-provider: keys per provider, sent only to that provider's origin (assert in tests); custom base URL must be `https://` (allow `http://localhost` only for local models) and its origin gets an explicit permission prompt; never log keys or request bodies; error messages never echo vendor response bodies verbatim.
 7. Keep invariants: key never leaves background, model/page text only via `textContent`, `innerHTML` lint ban. Add a test that errors never echo the key.
@@ -86,7 +86,7 @@ Done (dev build): items 1, 2, the plain `chrome.*` choice in 3, and the `web-ext
 ## Phase 4 — Performance
 
 1. Content script cost on every page/frame: after Phase 3.1 it only loads on demand. Otherwise split the stub from `modal`/`diff` code.
-2. Minify bundles (`build.mjs`: `minify: !watch`, `sourcemap: !release`).
+2. ~~Minify bundles~~ (done, `build.mjs --release`).
 3. Request tuning in `claude.ts`: `max_tokens = 2*len + 2000` is generous; measure latency on 100/1000/8000 chars with Haiku and lower the cap if safe. Prompt caching is on and works (eval: ~905 cached input tokens per request).
 4. Suggestion (shelved): return only the edits instead of re-typing the whole text as `segments`. Eval baseline: re-typing is ~13% of output tokens (~40/case, ~10% of cost); thinking is ~85%. Main gain is speed (~1.5-2 s) and fewer `max_tokens` failures on long texts. Main risk: an edit applied to the wrong copy of a repeated word. If built: each edit carries `original` plus the 1-3 words before it; place by whole-word match of that phrase; apply only when it matches exactly once, otherwise drop (never guess); place each edit independently, reject overlaps; `original` must be non-empty (insertions replace a neighbouring word). Not character/word indices (models miscount). Add eval cases for repeated words, short words inside longer ones, Hebrew prefix letters, NBSP; count dropped edits; run with `--reps 4`.
 5. Abort in-flight request on cancel (Phase 1.3) to stop paying for unwanted output.
@@ -108,7 +108,7 @@ Done (dev build): items 1, 2, the plain `chrome.*` choice in 3, and the `web-ext
 2. `modal.ts` is 411 lines: split into `diffView`, `toast`/`status`, `dialog`. Lowest branch coverage in repo (84.5%).
 3. CI: `.github/workflows/ci.yml` running `npm ci && npm run check && npm run build && npm audit --omit=dev`.
 4. Dedupe constants/strings (error messages in `claude.ts`, `content.ts`).
-5. Release script: build, zip `dist/` without sourcemaps.
+5. ~~Release script~~ (done): `.github/workflows/release.yml` builds, signs and publishes a GitHub release when the version changes on `main`.
 
 ## Suggested order
 
