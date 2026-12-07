@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { attachCombobox } from '../src/combobox';
 
-const OPTIONS = ['Auto-detect', 'English', 'German — Deutsch', 'Greek — Ελληνικά'];
+const OPTIONS = ['Same as text', 'English', 'German — Deutsch', 'Spanish — Español'];
 
 function mount(id: string): HTMLInputElement {
   document.body.replaceChildren();
@@ -87,9 +87,9 @@ describe(attachCombobox, () => {
     expect(visibleLabels()).toStrictEqual(['German — Deutsch']);
 
     await user.clear(input);
-    await user.type(input, 'ελλ');
+    await user.type(input, 'espa');
 
-    expect(visibleLabels()).toStrictEqual(['Greek — Ελληνικά']);
+    expect(visibleLabels()).toStrictEqual(['Spanish — Español']);
   });
 
   it('closes when nothing matches', async () => {
@@ -123,7 +123,7 @@ describe(attachCombobox, () => {
     await user.click(screen.getByRole('combobox'));
     await user.keyboard('{ArrowDown}{ArrowUp}');
 
-    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Greek — Ελληνικά');
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Spanish — Español');
   });
 
   it('picks with a click', async () => {

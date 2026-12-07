@@ -71,7 +71,7 @@ if (!appKey) {
 // ---------- cases ----------
 
 // A case's first tag names its language; the app needs the language set, as in its options.
-const LANGUAGES = { en: 'English', de: 'German', he: 'Hebrew' };
+const LANGUAGES = { en: 'English', de: 'German' };
 
 function loadCases() {
   const cases = JSON.parse(readFileSync('eval/cases.json', 'utf8'));

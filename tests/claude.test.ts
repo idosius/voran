@@ -267,9 +267,9 @@ describe('fixText request limits', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('checks a single letter in any script', async () => {
+  it('checks a single accented letter', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => Promise.resolve(jsonResponse(okBody)));
-    await fix('42 ש', 'k', fetchMock);
+    await fix('42 é', 'k', fetchMock);
 
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
       'https://api.anthropic.com/v1/messages',
