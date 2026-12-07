@@ -13,3 +13,10 @@ yarn-error.log*
 /coverage
 
 /eval/results
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key

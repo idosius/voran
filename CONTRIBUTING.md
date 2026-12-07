@@ -21,4 +21,4 @@ Add this line to the description of your pull request to confirm:
 
 - Run `npm run check` (typecheck, lint, format check and tests) and make sure it passes.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for commit messages, for example `fix(replace): keep undo stack in contenteditable`.
-- Follow the conventions in [CLAUDE.md](CLAUDE.md), including the Testing Library rules for tests.
+- Follow the conventions in [AGENTS.md](AGENTS.md), including the Testing Library rules for tests.
