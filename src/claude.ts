@@ -23,7 +23,8 @@ function anthropicBody(request: CorrectionRequest): unknown {
         input_schema: tool.schema,
       };
     }),
-    tool_choice: { type: 'auto' },
+    // One call carries the whole text; a second, parallel call would be ignored.
+    tool_choice: { type: request.forceTool ? 'any' : 'auto', disable_parallel_tool_use: true },
     messages: [{ role: 'user', content: request.text }],
   };
 }
