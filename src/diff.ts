@@ -30,3 +30,51 @@ export function inlineDiff(original: string, fixed: string): DiffSegment[] {
     };
   });
 }
+
+/**
+A token of one text matched to a token of another: its character range in each.
+*/
+export interface TokenMatch {
+  readonly fromStart: number;
+  readonly fromEnd: number;
+  readonly toStart: number;
+  readonly toEnd: number;
+}
+
+/**
+Word-level alignment of `from` onto `to` with the same diff as `inlineDiff`: the token pairs the two
+texts share, in order. `same` decides whether two tokens count as equal.
+*/
+export function alignTokens(
+  from: string,
+  to: string,
+  same: (fromToken: string, toToken: string) => boolean,
+): TokenMatch[] {
+  const fromTokens = tokenize(from);
+  const toTokens = tokenize(to);
+  const matches: TokenMatch[] = [];
+  let fromIndex = 0;
+  let toIndex = 0;
+  let fromOffset = 0;
+  let toOffset = 0;
+  const parts = diffArrays(fromTokens, toTokens, { comparator: same });
+  for (const part of parts) {
+    for (let step = 0; step < part.count; step += 1) {
+      const fromLength = part.added ? 0 : (fromTokens[fromIndex]?.length ?? 0);
+      const toLength = part.removed ? 0 : (toTokens[toIndex]?.length ?? 0);
+      if (!part.added && !part.removed) {
+        matches.push({
+          fromStart: fromOffset,
+          fromEnd: fromOffset + fromLength,
+          toStart: toOffset,
+          toEnd: toOffset + toLength,
+        });
+      }
+      fromIndex += part.added ? 0 : 1;
+      toIndex += part.removed ? 0 : 1;
+      fromOffset += fromLength;
+      toOffset += toLength;
+    }
+  }
+  return matches;
+}

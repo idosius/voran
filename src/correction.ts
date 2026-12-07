@@ -1,7 +1,9 @@
 import { anthropicAdapter } from './claude';
+import { type TokenMatch, alignTokens } from './diff';
 import { MAX_INPUT_CHARS, REQUEST_TIMEOUT_MS } from './constants';
 import { SAME_LANGUAGE, type Settings } from './languages';
 import {
+  type ChangedSegment,
   type FixResult,
   type Segment,
   changedSegmentSchema,
@@ -207,42 +209,39 @@ function interpret(reply: Reply, original: string): Outcome {
 }
 
 /**
-Places each correction on the real input. Unchanged pieces are taken from the input itself, not from
-the model's echo, so a model that re-typed text slightly differently (whitespace, quotes) cannot
-break the segments or alter text it did not correct. A correction is anchored where the model's
-running position says it is, else at the next occurrence of its `original`; one that cannot be
-found is dropped. An insertion has no text to anchor on, so it is checked against the tail of the
-unchanged text before it. Returns undefined when corrections were reported but none could be placed.
+Places each correction on the real input. The model's echo (unchanged pieces plus each correction's
+`original`) is aligned word by word onto the input, so text the model dropped, added or re-typed
+(whitespace, quotes) anywhere cannot shift a correction onto the wrong spot. Unchanged pieces are
+taken from the input itself, never from the echo. A correction whose `original` does not line up
+as one piece with the same text in the input is dropped. Returns undefined when
+corrections were reported but none could be placed.
 */
 function fromSegments(segments: readonly Segment[], original: string): FixResult | undefined {
+  const echo = segments
+    .map((part) => (isChangedSegment(part) ? part.original : part.text))
+    .join('');
+  const matches = alignTokens(
+    echo,
+    original,
+    (fromToken, toToken) => normalizeEcho(fromToken) === normalizeEcho(toToken),
+  );
   const aligned: Segment[] = [];
   let cursor = 0;
-  let expected = 0;
-  let before = '';
+  let offset = 0;
   let reported = 0;
   for (const segment of segments) {
     if (!isChangedSegment(segment)) {
-      expected += segment.text.length;
-      before = segment.text;
+      offset += segment.text.length;
       continue;
     }
+    const position = locate(matches, original, segment, offset);
+    offset += segment.original.length;
     if (segment.original === segment.fixed) {
       // Not a correction.
-      expected += segment.original.length;
-      before = '';
       continue;
     }
     reported += 1;
-    const start = Math.max(expected, cursor);
-    const position =
-      segment.original === ''
-        ? locateInsertion(original, start, cursor, before)
-        : original.startsWith(segment.original, start)
-          ? start
-          : original.indexOf(segment.original, cursor);
-    expected += segment.original.length;
-    before = '';
-    if (position === -1) {
+    if (position < cursor) {
       continue;
     }
     if (position > cursor) {
@@ -250,7 +249,6 @@ function fromSegments(segments: readonly Segment[], original: string): FixResult
     }
     aligned.push(segment);
     cursor = position + segment.original.length;
-    expected = cursor;
   }
   if (reported > 0 && aligned.every((part) => !isChangedSegment(part))) {
     return undefined;
@@ -262,23 +260,43 @@ function fromSegments(segments: readonly Segment[], original: string): FixResult
   return { fixed, segments: aligned };
 }
 
-const CONTEXT_CHARS = 12;
+/**
+The input offset of echo offset `offset`, inside or at an edge of a matched token. `edge` says which
+token wins at a boundary: the one ending there (an insertion follows the word before it) or the one
+starting there (a correction starts with its word). -1 when no matched token covers it.
+*/
+function mapOffset(matches: readonly TokenMatch[], offset: number, edge: 'end' | 'start'): number {
+  const match = matches.find((candidate) => {
+    return edge === 'end'
+      ? candidate.fromStart < offset && offset <= candidate.fromEnd
+      : candidate.fromStart <= offset && offset < candidate.fromEnd;
+  });
+  return match === undefined ? -1 : Math.min(match.toStart + offset - match.fromStart, match.toEnd);
+}
 
 /**
-Where an insertion goes: at `start` if the input there really follows the unchanged text the model
-put before it, else after the next occurrence of that text. -1 when the context is nowhere to be found.
+Where a correction that starts at echo offset `offset` goes in the input; -1 when it cannot be placed.
+An insertion goes after the word before it, or before the word after it at the very start.
 */
-function locateInsertion(original: string, start: number, cursor: number, before: string): number {
-  const context = before.slice(-CONTEXT_CHARS);
-  const position = Math.min(start, original.length);
-  if (
-    context === '' ||
-    original.slice(Math.max(0, position - context.length), position) === context
-  ) {
-    return position;
+function locate(
+  matches: readonly TokenMatch[],
+  original: string,
+  segment: ChangedSegment,
+  offset: number,
+): number {
+  if (segment.original === '') {
+    const position = mapOffset(matches, offset, 'end');
+    return position === -1 ? mapOffset(matches, offset, 'start') : position;
   }
-  const found = original.indexOf(context, cursor);
-  return found === -1 ? -1 : found + context.length;
+  // Both ends must line up: with repeated words the alignment can pair its first and last word
+  // with different places.
+  const position = mapOffset(matches, offset, 'start');
+  const end = mapOffset(matches, offset + segment.original.length, 'end');
+  return position !== -1 &&
+    end === position + segment.original.length &&
+    original.startsWith(segment.original, position)
+    ? position
+    : -1;
 }
 
 /**

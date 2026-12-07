@@ -95,7 +95,9 @@ describe(fixText, () => {
     const result = await fix(
       'Ich weiß dass es geht',
       'k',
-      fetchReturning(jsonResponse(toolUse({ segments: [{ text: 'Ich weiß' }, insert, ghost] }))),
+      fetchReturning(
+        jsonResponse(toolUse({ segments: [{ text: 'Ich weiß' }, insert, { text: ' ' }, ghost] })),
+      ),
     );
 
     expect(result).toStrictEqual({
@@ -135,6 +137,131 @@ describe(fixText, () => {
     );
 
     expect(result.fixed).toBe('und Tee X oder Kaffee');
+  });
+
+  it('anchors a correction on a whole word when the model dropped text before it', async () => {
+    const change = { original: 'is', fixed: 'are', reason: 'agreement' };
+    const segments = [
+      { text: 'The filters was hard to discover, and times on mobile ' },
+      change,
+      { text: ' slow.' },
+    ];
+    const result = await fix(
+      'The filters was hard to discover, and load times on mobile is slow.',
+      'k',
+      fetchReturning(jsonResponse(toolUse({ segments }))),
+    );
+
+    expect(result.fixed).toBe(
+      'The filters was hard to discover, and load times on mobile are slow.',
+    );
+  });
+
+  it('picks the whole-word match closest to where the model put the correction', async () => {
+    const change = { original: 'is', fixed: 'are', reason: 'agreement' };
+    const segments = [{ text: 'It is here and they ' }, change, { text: ' there.' }];
+    const result = await fix(
+      'It is here and the cats is there.',
+      'k',
+      fetchReturning(jsonResponse(toolUse({ segments }))),
+    );
+
+    expect(result.fixed).toBe('It is here and the cats are there.');
+  });
+
+  it('drops a correction that only occurs inside other words', async () => {
+    const ghost = { original: 'is', fixed: 'are', reason: 'agreement' };
+    const change = { original: 'slw', fixed: 'slow', reason: 'spelling' };
+    const result = await fix(
+      'This discovery slw.',
+      'k',
+      fetchReturning(
+        jsonResponse(toolUse({ segments: [{ text: 'Th ' }, ghost, { text: ' ' }, change] })),
+      ),
+    );
+
+    expect(result.fixed).toBe('This discovery slow.');
+  });
+
+  it('errors when the only correction occurs only inside other words', async () => {
+    const ghost = { original: 'is', fixed: 'are', reason: 'agreement' };
+
+    await expect(
+      fix(
+        'This discovery.',
+        'k',
+        fetchReturning(jsonResponse(toolUse({ segments: [{ text: 'Xyz ' }, ghost] }))),
+      ),
+    ).rejects.toThrow(/Unexpected response/u);
+  });
+
+  it('drops a correction whose words the alignment pairs with different places', async () => {
+    const comma = { original: ', and', fixed: ' and', reason: 'no comma' };
+    const dot = { original: 'end.', fixed: 'end!', reason: 'emphasis' };
+    const result = await fix(
+      'Tea, andes, and the end. Weekend.',
+      'k',
+      fetchReturning(
+        jsonResponse(
+          toolUse({ segments: [{ text: 'T' }, comma, { text: ' th ' }, dot, { text: ' W' }] }),
+        ),
+      ),
+    );
+
+    expect(result.fixed).toBe('Tea, andes, and the end! Weekend.');
+  });
+
+  it('anchors by the preceding text when the model added text before a correction', async () => {
+    const change = { original: 'is', fixed: 'was', reason: 'tense' };
+    const segments = [{ text: 'The big fat black cat ' }, change, { text: ' big and dog is big.' }];
+    const result = await fix(
+      'Cat is big and dog is big.',
+      'k',
+      fetchReturning(jsonResponse(toolUse({ segments }))),
+    );
+
+    expect(result.fixed).toBe('Cat was big and dog is big.');
+  });
+
+  it('places a correction inside a word when the echo matches the input there', async () => {
+    const change = { original: 't', fixed: 'en', reason: 'verb agreement' };
+    const result = await fix(
+      'Die Kinder spielt.',
+      'k',
+      fetchReturning(
+        jsonResponse(toolUse({ segments: [{ text: 'Die Kinder spiel' }, change, { text: '.' }] })),
+      ),
+    );
+
+    expect(result.fixed).toBe('Die Kinder spielen.');
+  });
+
+  it('treats a combining accent as part of the word', async () => {
+    const change = { original: 'cafe', fixed: 'Café', reason: 'spelling' };
+    const result = await fix(
+      'Ein cafe\u{301} und ein cafe.',
+      'k',
+      fetchReturning(jsonResponse(toolUse({ segments: [{ text: 'X ' }, change, { text: '.' }] }))),
+    );
+
+    expect(result.fixed).toBe('Ein cafe\u{301} und ein Café.');
+  });
+
+  it('places an insertion after the copy of its context closest to the predicted position', async () => {
+    const insert = { original: '', fixed: ',', reason: 'comma' };
+    const result = await fix(
+      'Er weiß es nicht dass. Sie weiß es nicht dass.',
+      'k',
+      fetchReturning(
+        jsonResponse(
+          toolUse({
+            segments: [{ text: 'Er es nicht dass. Sie weiß es nicht' }, insert, { text: ' dass.' }],
+          }),
+        ),
+      ),
+    );
+
+    expect(result.fixed).toBe('Er weiß es nicht dass. Sie weiß es nicht, dass.');
   });
 
   it('errors instead of reporting "correct" when no correction can be placed', async () => {
