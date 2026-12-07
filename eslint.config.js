@@ -41,8 +41,9 @@ const ZOD_VALIDATION = [
 ];
 
 export default tseslint.config(
-  // The eval/ directory holds a Node script that runs the model eval against the real API, not extension code.
-  { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'eval/*.mjs'] },
+  // The eval/ directory holds a Node script that runs the model eval against the real API, and
+  // .claude/ holds the browser verification script: neither is extension code.
+  { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'eval/*.mjs', '.claude/**'] },
   js.configs.all,
   tseslint.configs.all,
   unicorn.configs.all,
