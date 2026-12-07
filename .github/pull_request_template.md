@@ -6,11 +6,11 @@
 
 <!-- Exact commands run and their results (exit code, test counts, coverage). -->
 
-| Command              | Result |
-| -------------------- | ------ |
-| `npm run check`      |        |
-| `npm run build`      |        |
-| Manual test (README) |        |
+| Command                         | Result |
+| ------------------------------- | ------ |
+| `npm run check`                 |        |
+| `npm run build`                 |        |
+| Manual checklist (`TESTING.md`) |        |
 
 ## Risk
 
