@@ -118,7 +118,7 @@ For how the Firefox manifest is built, see [CONTRIBUTING.md](CONTRIBUTING.md#fir
 
 ## Contributing
 
-Please see [CONTRIBUTING.md](CONTRIBUTING.md). Contributing requires agreeing to the contributor license grant described there.
+Voran isn't accepting contributions at the moment. Bug reports are welcome as issues. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

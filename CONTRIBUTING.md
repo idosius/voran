@@ -1,6 +1,8 @@
 # Contributing
 
-Thanks for your interest in Voran. Issues and pull requests are welcome.
+Thanks for your interest in Voran. **Voran isn't accepting contributions at the moment**, so pull requests will be closed without review. Bug reports are welcome as issues.
+
+The rest of this page applies once contributions open again.
 
 ## Contributor license grant
 
