@@ -190,6 +190,15 @@
     "errors": []
   },
   {
+    "id": "de-14",
+    "tags": ["de", "errors", "garbled"],
+    "input": "Ich esse lecker pizzotttss",
+    "errors": [
+      { "wrong": "lecker", "accept": ["leckere"] },
+      { "wrong": "pizzotttss", "accept": ["Pizza"] }
+    ]
+  },
+  {
     "id": "he-01",
     "tags": ["he", "errors"],
     "input": "הילדים הלך לבית הספר מוקדם בבוקר.",

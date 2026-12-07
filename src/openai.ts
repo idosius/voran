@@ -24,7 +24,7 @@ function openaiBody(request: CorrectionRequest): unknown {
         strict: false,
       };
     }),
-    tool_choice: 'auto',
+    tool_choice: request.forceTool ? 'required' : 'auto',
     // Nothing to continue later: do not keep the text on OpenAI's side.
     store: false,
   };

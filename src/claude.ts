@@ -23,7 +23,7 @@ function anthropicBody(request: CorrectionRequest): unknown {
         input_schema: tool.schema,
       };
     }),
-    tool_choice: { type: 'auto' },
+    tool_choice: { type: request.forceTool ? 'any' : 'auto' },
     messages: [{ role: 'user', content: request.text }],
   };
 }
