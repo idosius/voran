@@ -107,9 +107,17 @@ For the browser check and the manual checklist, see [TESTING.md](TESTING.md).
 
 ### Releasing
 
-To release, run `npm version patch` (or `minor`, `major`) in a pull request. The version lives only in `package.json`: `npm version` updates it and the lockfile, `build.mjs` writes it into the built manifests, and `.npmrc` stops `npm version` from tagging (the workflow makes the tag). AMO signs each version only once, so every release needs a new one. When the PR is merged, `.github/workflows/release.yml` sees that no `v<version>` tag exists yet. It runs `npm run check`, builds with `npm run build:release` (minified, no sourcemaps), signs the Firefox add-on on addons.mozilla.org's unlisted channel (with the source zip for review), then creates the tag and a GitHub release with generated notes and `voran-chrome-<version>.zip`, `voran-firefox-<version>.xpi`, `voran-source-<version>.zip` and `updates.json`. A push that doesn't change the version releases nothing. The Firefox build's `update_url` points at the latest release's `updates.json`, so installed copies update themselves.
+1. On a new branch, run `npm version patch` (or `minor`, `major`). It bumps the version in `package.json` and the lockfile, without a tag.
+2. Commit, push and open a pull request.
+3. Merge it. `.github/workflows/release.yml` runs the checks, builds, signs the Firefox add-on, then creates the tag `v<version>` and a GitHub release with the Chrome zip, the signed Firefox `.xpi`, the source zip and `updates.json`.
 
-The workflow needs the repository secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` (an addons.mozilla.org API key).
+Notes:
+
+- The version lives only in `package.json`. `build.mjs` writes it into both manifests.
+- A push to `main` without a new version releases nothing.
+- Mozilla signs each version only once. If a release fails after signing, bump the version again.
+- Firefox installs update themselves from the latest release's `updates.json`. Chrome users reinstall by hand.
+- The workflow needs the repository secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` (an addons.mozilla.org API key).
 
 For how the Firefox manifest is built, see [CONTRIBUTING.md](CONTRIBUTING.md#firefox-manifest).
 
