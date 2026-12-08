@@ -11,11 +11,8 @@ export type Target =
   | {
       readonly kind: 'editable';
       readonly range: Range;
-      // Selection text sent for correction (`map.text`); keeps line breaks.
       readonly original: string;
-      // Where each character of `original` lives, to correct in place and keep the formatting.
       readonly map: TextMap;
-      // Plain text of the range, used to detect that the page changed meanwhile.
       readonly rangeText: string;
     }
   | { readonly kind: 'readonly'; readonly original: string };
@@ -42,9 +39,6 @@ function editableHost(node: Node | null): HTMLElement | null {
   return host;
 }
 
-/**
-Snapshot the current selection so it survives focus changes caused by the modal.
-*/
 export function captureTarget(doc: Document): Target | null {
   const active = doc.activeElement;
   if (isTextField(active)) {
@@ -103,7 +97,6 @@ function replaceInField(
   const expected = before.slice(0, start) + fixed + before.slice(end);
   element.focus();
   element.setSelectionRange(start, end);
-  // Using execCommand keeps the native undo stack; setRangeText is the fallback.
   const inserted = tryExecCommand(element.ownerDocument, 'insertText', fixed);
   if (!inserted || element.value !== expected) {
     element.value = before;
@@ -128,7 +121,6 @@ function replaceInEditable(
     return null;
   }
   const doc = host.ownerDocument;
-  // Preferred: small edits in place, so bold, links, lists and paragraphs survive.
   const edits = planEdits(map, fixed);
   if (edits !== null && applyEdits(doc, host, edits)) {
     return 'replaced';
@@ -148,9 +140,6 @@ function replaceInEditable(
   return 'replaced';
 }
 
-/**
-Replace the captured selection in place, or copy to the clipboard when that is impossible.
-*/
 export async function applyReplacement(
   doc: Document,
   target: Target,
@@ -168,9 +157,6 @@ export async function applyReplacement(
   return (await copyToClipboard(doc, fixed)) ? 'copied' : 'failed';
 }
 
-/**
-Where to hover feedback for a target: the field box, or the selected text's bounding box.
-*/
 export function anchorRect(doc: Document, target: Target): DOMRect | null {
   if (target.kind === 'field') {
     return target.element.getBoundingClientRect();

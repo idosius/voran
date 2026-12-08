@@ -3,9 +3,6 @@ import type { Settings } from './languages';
 import { type FixResult, fixResultSchema } from './messages';
 import * as z from './zod';
 
-/**
-The subset of `chrome.storage.StorageArea` the cache needs, so tests can pass an in-memory store.
-*/
 export interface CacheStore {
   get: (key: string) => Promise<Record<string, unknown>>;
   set: (items: Record<string, unknown>) => Promise<void>;
@@ -19,11 +16,9 @@ const DEFAULT_LIMIT = 50;
 
 const entrySchema = z.object({ key: z.string(), result: fixResultSchema });
 
-// Entries are checked one by one, so a single unreadable entry does not discard the rest.
 const storedEntriesSchema = z.catch(z.array(z.unknown()), []);
 
 async function cacheKey(text: string, settings: Settings): Promise<string> {
-  // The model and settings are part of the key: a change to either must not serve an old answer.
   const source = JSON.stringify([
     MODELS[settings.provider],
     settings.language,
@@ -38,17 +33,9 @@ async function cacheKey(text: string, settings: Settings): Promise<string> {
 }
 
 export interface FixCache {
-  /**
-  The cached result for `text` under `settings`, else the result of `compute`, which is then cached.
-  Concurrent calls for the same text share one `compute`. Failures are not cached.
-  */
   run: (text: string, settings: Settings, compute: () => Promise<FixResult>) => Promise<FixResult>;
 }
 
-/**
-Results kept most recent first, at most `limit` of them. After a correction the fixed text is also
-stored as already correct, so checking it again right after applying costs no request.
-*/
 export function createFixCache(store: CacheStore, limit: number = DEFAULT_LIMIT): FixCache {
   type Entry = z.infer<typeof entrySchema>;
 

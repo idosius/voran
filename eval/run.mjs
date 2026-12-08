@@ -1,34 +1,9 @@
-// Voran correction eval: runs the extension's real correction code on every case in
-// eval/cases.json, checks the result against the mistakes planted in each case, and prints a
-// table of quality, tokens and cost.
-//
-//   ANTHROPIC_API_KEY=... node eval/run.mjs --label baseline     # real run (costs money)
-//   node eval/run.mjs --fake perfect                             # free self-check: must score 100%
-//   node eval/run.mjs --fake lazy                                # free self-check: must score ~0%
-//
-// Options: --label NAME (saves eval/results/NAME.json), --reps N (runs per case, default 2),
-// --only ID_PREFIX (e.g. --only de), --provider anthropic|openai|openrouter (default anthropic;
-// openai also needs OPENAI_API_KEY, openrouter OPENROUTER_API_KEY, the judge always uses
-// ANTHROPIC_API_KEY), --no-list-first (drops the
-// instruction to name the mistakes in plain text before the tool call, to measure its effect;
-// real runs only).
-// After a run, the table also shows eval/results/baseline.json for comparison, if it exists.
-//
-// How a case is graded:
-//   1. Each edit the model made is matched with the planted mistake it overlaps.
-//   2. If the edit turns the mistake into an accepted fix from cases.json, it counts as caught.
-//   3. Any other edit (a different wording, or a change somewhere else) is shown to a judge model,
-//      which says whether it is a valid fix, an unneeded change to correct text, or harmful.
-//   4. A case passes when every planted mistake is caught and no edit is unneeded or harmful.
-
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 
 const API_URL = 'https://api.anthropic.com/v1/messages';
 const JUDGE_MODEL = 'claude-sonnet-5-5';
-// Dollars per million tokens. Cache writes cost 1.25x input, cache reads 0.1x input.
-// OpenAI model ids in replies may carry a snapshot suffix, so prices match by prefix.
 const PRICES = {
   'claude-haiku-5-5': { in: 0.1, out: 0.5 },
   'anthropic/claude-haiku-5.5': { in: 0.1, out: 0.5 },
@@ -54,10 +29,8 @@ if (fake !== undefined && fake !== 'perfect' && fake !== 'lazy') {
   throw new Error('--fake must be "perfect" or "lazy"');
 }
 if (fake !== undefined && options['no-list-first']) {
-  // Fake replies ignore the prompt, so the flag would change nothing.
   throw new Error('--no-list-first needs a real run, not --fake');
 }
-// The environment variable holding each provider's key.
 const KEY_VARIABLES = {
   anthropic: 'ANTHROPIC_API_KEY',
   openai: 'OPENAI_API_KEY',
@@ -66,7 +39,6 @@ const KEY_VARIABLES = {
 if (!Object.hasOwn(KEY_VARIABLES, provider)) {
   throw new Error('--provider must be "anthropic", "openai" or "openrouter"');
 }
-// The judge is always Claude, so a real run needs an Anthropic key either way.
 const apiKey = fake ? 'fake' : process.env.ANTHROPIC_API_KEY;
 if (!apiKey) {
   throw new Error('Set ANTHROPIC_API_KEY, or use --fake perfect / --fake lazy for a free check.');
@@ -76,9 +48,6 @@ if (!appKey) {
   throw new Error(`Set ${KEY_VARIABLES[provider]} to evaluate --provider ${provider}.`);
 }
 
-// ---------- cases ----------
-
-// A case's first tag names its language; the app needs the language set, as in its options.
 const LANGUAGES = { en: 'English', de: 'German' };
 
 function loadCases() {
@@ -99,9 +68,6 @@ function loadCases() {
   return cases.filter((c) => options.only === undefined || c.id.startsWith(options.only));
 }
 
-// ---------- running the app ----------
-
-/** The extension's own code, bundled from src/ so the eval runs exactly what ships. */
 async function loadApp() {
   const out = await build({
     stdin: {
@@ -120,7 +86,6 @@ async function loadApp() {
   return import(`data:text/javascript;base64,${code}`);
 }
 
-/** A canned reply in the provider's wire format for one tool call. */
 function fakeToolReply(name, input) {
   const usage = { input_tokens: 0, output_tokens: 0 };
   if (provider === 'openai') {
@@ -140,7 +105,6 @@ function fakeToolReply(name, input) {
   return { model: 'fake', stop_reason: 'tool_use', usage, content };
 }
 
-/** A canned API reply for --fake: either exactly the planted fixes, or "already correct". */
 function fakeReply(testCase) {
   if (fake === 'lazy' || testCase.mistakes.length === 0) {
     return fakeToolReply('submit_correction', { segments: [] });
@@ -158,9 +122,7 @@ function fakeReply(testCase) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The request body without the list-first line of the system prompt (Claude or OpenAI). */
 function withoutListFirst(app, body) {
-  // The line as it appears inside the JSON string, with the line break after it.
   const encoded = JSON.stringify(`${app.LIST_FIRST_INSTRUCTION}\n`).slice(1, -1);
   if (!body.includes(encoded)) {
     throw new Error('--no-list-first: instruction not found in the request');
@@ -168,7 +130,6 @@ function withoutListFirst(app, body) {
   return body.replace(encoded, '');
 }
 
-/** Runs the app once. Records every API call it makes, including its own retry. */
 async function runApp(app, testCase) {
   for (let attempt = 1; ; attempt++) {
     const calls = [];
@@ -197,20 +158,15 @@ async function runApp(app, testCase) {
       return { result, calls, seconds: (Date.now() - started) / 1000 };
     } catch (error) {
       const status = calls.at(-1)?.status;
-      // Rate limits and server errors are not the model's fault: wait and try again.
       if ((status === 429 || status >= 500 || status === undefined) && attempt < 4) {
         await sleep(2000 * attempt * (0.5 + Math.random()));
         continue;
       }
-      // An answer the app could not use (status 200) is the model's failure; anything else is ours.
       return { error: error.message, infra: status !== 200, calls, seconds: 0 };
     }
   }
 }
 
-// ---------- grading ----------
-
-/** The model's edits as positions in the input text. */
 function editsOf(input, result) {
   const edits = [];
   let position = 0;
@@ -230,10 +186,9 @@ function editsOf(input, result) {
 
 const overlaps = (a, b) =>
   a.start === a.end || b.start === b.end
-    ? a.start <= b.end && b.start <= a.end // an insertion touches a span it sits in or next to
+    ? a.start <= b.end && b.start <= a.end
     : a.start < b.end && b.start < a.end;
 
-/** Groups mistakes and edits that overlap, so each group can be checked as one piece of text. */
 function groupsOf(mistakes, edits) {
   const groups = [];
   for (const item of [
@@ -253,7 +208,6 @@ function groupsOf(mistakes, edits) {
   }));
 }
 
-/** text[start, end) with replacements ({start, end, text}) applied. */
 function replaceWithin(text, start, end, replacements) {
   let out = '';
   let cursor = start;
@@ -264,7 +218,6 @@ function replaceWithin(text, start, end, replacements) {
   return out + text.slice(cursor, end);
 }
 
-/** Every accepted way to write the group's text with its mistakes fixed. */
 function acceptedVersions(input, group) {
   let choices = [[]];
   for (const m of group.mistakes) {
@@ -403,8 +356,6 @@ async function grade(testCase, result) {
   };
 }
 
-// ---------- cost ----------
-
 function cost(model, usage) {
   const price = PRICES[model] ?? Object.entries(PRICES).find(([id]) => model?.startsWith(id))?.[1];
   if (!price || !usage) return 0;
@@ -415,12 +366,6 @@ function cost(model, usage) {
   return (input * price.in + (usage.output_tokens ?? 0) * price.out) / 1e6;
 }
 
-/**
-Usage in Anthropic's terms. OpenAI counts cached tokens inside input_tokens and reports them in
-input_tokens_details.cached_tokens; cache writes cost nothing extra there. OpenRouter uses the Chat
-Completions names: prompt_tokens includes cache reads (prompt_tokens_details.cached_tokens) and,
-with an Anthropic upstream, cache writes (prompt_tokens_details.cache_write_tokens).
-*/
 function anthropicUsage(usage) {
   if (usage?.prompt_tokens !== undefined) {
     const cached = usage.prompt_tokens_details?.cached_tokens ?? 0;
@@ -441,8 +386,6 @@ function anthropicUsage(usage) {
     cache_creation_input_tokens: 0,
   };
 }
-
-// ---------- main ----------
 
 async function runOne(app, testCase, rep) {
   const run = await runApp(app, testCase);
@@ -466,7 +409,6 @@ async function runOne(app, testCase, rep) {
     appCost: cost(model, usage),
   };
   if (run.error) {
-    // Infrastructure errors (network, key, rate limit) are not scored; model failures are.
     return run.infra
       ? { ...row, infraError: run.error }
       : {
@@ -500,7 +442,6 @@ function summarize(rows) {
     runs: scored.length,
     infraErrors: rows.length - scored.length,
     passRate,
-    // 95% margin of error for the pass rate.
     margin: 1.96 * Math.sqrt((passRate * (1 - passRate)) / n),
     caught: `${total('caught')}/${total('planted')}`,
     harmful: total('harmful'),

@@ -11,9 +11,6 @@ import {
 } from './modal';
 import { type Target, anchorRect, applyReplacement } from './replace';
 
-/**
-How the content script reaches the background script, so tests can pass fakes.
-*/
 export interface FlowDeps {
   readonly requestFix: (text: string) => Promise<FixResponse>;
   readonly openOptions: () => void;
@@ -25,16 +22,11 @@ async function showErrorModal(doc: Document, message: string, action?: ErrorActi
   await modal.closed;
 }
 
-// Status feedback is drawn over the selected text; the mouse position is the fallback when the
-// selection has no usable box (e.g. it was cleared while waiting).
 function statusSpot(doc: Document, target: Target, point: Point | null): Anchor | Point | null {
   const rect = anchorRect(doc, target);
   return rect !== null && (rect.width > 0 || rect.height > 0) ? rect : point;
 }
 
-/**
-One correction from start to finish: checks the selection, asks for the fix, shows the result and applies it if the user accepts.
-*/
 export async function runCorrection(
   doc: Document,
   deps: FlowDeps,

@@ -8,12 +8,6 @@ function requireWrapper(input: HTMLInputElement): HTMLElement {
   return wrapper;
 }
 
-/**
-Turns a text input into an always-visible dropdown with autocomplete. The arrow button and the
-Down key open the full list whatever the input says; typing filters it. The page only needs the
-input inside a `.combo` wrapper; the button and list are created here. Text is set with
-`textContent`, never parsed as HTML.
-*/
 export function attachCombobox(
   input: HTMLInputElement,
   options: readonly string[],
@@ -90,9 +84,7 @@ export function attachCombobox(
     list.hidden = false;
     wrapper.classList.add(OPEN_CLASS);
     input.setAttribute('aria-expanded', 'true');
-    // Start on the current value so the user sees where they are in the list.
     const current = visible.findIndex((item) => item.textContent === input.value);
-    // While filtering, the first match is ready for Enter.
     setActive(current === -1 && wanted !== '' ? 0 : current);
   }
 
@@ -111,10 +103,7 @@ export function attachCombobox(
     setActive(active === -1 ? (step > 0 ? 0 : count - 1) : (active + step + count) % count);
   }
 
-  // Focus moves on mousedown. Preventing only pointerdown keeps focus in Chrome but not in Firefox,
-  // where the input would blur and close the list before the click lands.
   button.addEventListener('mousedown', (event) => {
-    // Keep focus where it is; the click below toggles the list.
     event.preventDefault();
   });
   button.addEventListener('click', () => {
@@ -127,7 +116,6 @@ export function attachCombobox(
   });
 
   list.addEventListener('mousedown', (event) => {
-    // Picking must not blur the input first, or the list would close before the click lands.
     event.preventDefault();
   });
   list.addEventListener('click', (event) => {

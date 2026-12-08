@@ -13,9 +13,6 @@ import { type MemoryStorage, memoryStorage, mountOptionsPage } from './helpers';
 interface FakePermissions extends OptionsPermissions {
   granted: boolean;
   request: ReturnType<typeof vi.fn<OptionsPermissions['request']>>;
-  /**
-  Simulates the user granting or withdrawing access outside the page.
-  */
   change: (granted: boolean) => void;
 }
 
@@ -117,7 +114,6 @@ describe('options page', () => {
 
       expect(providerSelect()).toHaveValue('anthropic');
       expect(screen.getByLabelText('Your Anthropic API key (required)')).toHaveValue('sk-ant-1');
-      // Not "off", which browsers ignore on password fields and then offer to save the key.
       expect(screen.getByLabelText('Your Anthropic API key (required)')).toHaveAttribute(
         'autocomplete',
         'new-password',
@@ -512,7 +508,6 @@ describe('options page', () => {
     it('keeps the page when the form is submitted', async () => {
       const submit = vi.fn<(event: Event) => void>();
       document.addEventListener('submit', submit);
-      // A valid form: the required key and text language are set.
       await open({ stored: { apiKey: 'sk-ant-1', language: 'German' } });
 
       settingsForm().requestSubmit();
@@ -633,7 +628,6 @@ describe('options page', () => {
 
       expect(key).toHaveAttribute('type', 'text');
       expect(toggle()).toHaveAttribute('aria-pressed', 'true');
-      // Still not offered as a password to save.
       expect(key).toHaveAttribute('autocomplete', 'new-password');
 
       await user.selectOptions(providerSelect(), 'OpenAI');
@@ -689,7 +683,6 @@ describe('options page', () => {
       await expect(screen.findByRole('status')).resolves.toHaveTextContent(
         '✓ Your Anthropic key works.',
       );
-      // Announced by the live region only, not read again as the key field's description.
       expect(
         screen.getByLabelText('Your Anthropic API key (required)'),
       ).toHaveAccessibleDescription(/^Voran needs this/u);
@@ -739,7 +732,6 @@ describe('options page', () => {
 
       await user.type(screen.getByLabelText('Your Anthropic API key (required)'), '2');
 
-      // The edited key can be tested at once, without waiting for the old test.
       expect(testButton()).toBeEnabled();
       expect(testButton()).toHaveTextContent('Test key');
 
@@ -827,7 +819,6 @@ describe('options page', () => {
       const permissions = fakePermissions(true);
       const checkKey = vi.fn<CheckKey>(async () => Promise.resolve(WORKS));
       await open({ stored: { apiKeyOpenai: 'sk-proj-2' }, permissions, checkKey });
-      // The access check for OpenAI has not answered when the test starts.
       const never = Promise.withResolvers<boolean>().promise;
       permissions.contains = async (): Promise<boolean> => never;
 

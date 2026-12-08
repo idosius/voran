@@ -32,7 +32,6 @@ async function fix(text: string, key: string, fetchImpl: typeof fetch): ReturnTy
 }
 
 function fetchReturning(response: Response | Error): typeof fetch {
-  // A fresh copy per call: a retried request must not read an already consumed body.
   return vi.fn<typeof fetch>(async () => {
     return response instanceof Error
       ? Promise.reject(response)
@@ -337,7 +336,6 @@ describe(fixText, () => {
 
   it('keeps many small additions within 40% of a long input', async () => {
     const words = Array.from({ length: 50 }, () => 'wrd');
-    // 50 words of 3 letters, 199 characters; each correction adds one letter: 50 in total (25%).
     const segments = words.flatMap((word, index) => {
       return [
         ...(index === 0 ? [] : [{ text: ' ' }]),
@@ -355,7 +353,6 @@ describe(fixText, () => {
 
   it('rejects additions beyond 40% of a long input', async () => {
     const words = Array.from({ length: 50 }, () => 'wrd');
-    // Each correction adds two letters: 100 in total (50%).
     const segments = words.flatMap((word, index) => {
       return [
         ...(index === 0 ? [] : [{ text: ' ' }]),
@@ -447,7 +444,6 @@ describe(fixText, () => {
   });
 
   it('keeps a reason within the limit in characters though longer in code units', async () => {
-    // Each flag is one character but four UTF-16 code units.
     const reason = '🇩🇪'.repeat(MAX_REASON_CHARS);
     const change = { original: 'Welt', fixed: 'Welt!', reason };
     const result = await fix(
@@ -576,7 +572,6 @@ describe('fixText request limits', () => {
         cache_control: { type: 'ephemeral' },
       },
     ]);
-    // The user text stays after the breakpoint, so it never takes part in the cached prefix.
     expect(body['messages']).toStrictEqual([{ role: 'user', content: 'a' }]);
   });
 
@@ -618,9 +613,6 @@ describe('fixText request limits', () => {
   });
 });
 
-/**
-A reply for already correct text: the plain-text verdict, then one unchanged piece.
-*/
 function unchangedReply(text: string): { stop_reason: string; content: unknown[] } {
   return {
     stop_reason: 'tool_use',

@@ -220,7 +220,6 @@ describe('replace', () => {
         area.focus();
         area.setSelectionRange(0, 3);
         area[flag] = true;
-        // Disabled elements lose focus semantics; focus again where the platform allows it.
         Object.defineProperty(document, 'activeElement', { value: area, configurable: true });
 
         expect(captureTarget(document)).toStrictEqual({ kind: 'readonly', original: 'Ich' });
@@ -335,7 +334,6 @@ describe('replace', () => {
       const div = editable('<p>Ich <b>habe</b> ein Fehler</p>');
       selectAll(div);
       const target = defined(captureTarget(document), 'a captured target');
-      // A page script reacting to the first edit (the last hunk) rewrites the word of the next one.
       const exec = vi.fn<(command: string, showUi?: boolean, value?: string) => boolean>(() => {
         textNodeOf(within(div).getByText('habe', { selector: 'b' })).textContent = 'hat';
         return true;

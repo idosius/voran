@@ -36,13 +36,11 @@ describe(attachCombobox, () => {
     const user = userEvent.setup();
     const input = screen.getByRole('combobox');
     await user.click(arrow());
-    // Hold the button down: a later click handler could restore focus and hide a regression.
     await user.pointer({ keys: '[MouseLeft>]', target: arrow() });
 
     expect(input).toHaveFocus();
 
     await user.pointer('[/MouseLeft]');
-    // That click closed the list, so open it again to reach an option.
     await user.click(arrow());
     await user.pointer({
       keys: '[MouseLeft>]',

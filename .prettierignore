@@ -7,3 +7,4 @@ LICENSE.md
 .cache
 e2e-results
 .claude
+eslint-suppressions.json

@@ -100,13 +100,10 @@ export interface ErrorAction {
   readonly run: () => void;
 }
 
-// 'apply' only when the user chose to apply the correction; any other dismissal is 'cancel'.
 export type CloseReason = 'apply' | 'cancel';
 
 export interface Modal {
-  // Resolves with how the user dismissed the dialog.
   readonly closed: Promise<CloseReason>;
-  // `segments` carry the reason per correction; without them only the plain diff is shown.
   showResult: (original: string, fixed: string, segments: readonly Segment[]) => void;
   showError: (message: string, action?: ErrorAction) => void;
 }
@@ -127,14 +124,8 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return element;
 }
 
-// Replaced by `build.mjs` (true only in release builds) and `vitest.config.ts` (false).
 declare const VORAN_RELEASE: boolean;
 
-/**
-Closed in release builds, so page scripts cannot read the correction or click Apply (the page
-could otherwise use the user's API key as a free model and read its answers). Open in dev builds
-and tests, where Playwright and Testing Library need to reach the dialog.
-*/
 export const SHADOW_MODE: ShadowRootMode = VORAN_RELEASE ? 'closed' : 'open';
 
 function mountHost(doc: Document): { host: HTMLElement; root: ShadowRoot } {
@@ -154,9 +145,6 @@ const VISIBLE_WHITESPACE: Readonly<Record<string, string>> = {
   '\n': '↵\n',
 };
 
-/**
-Whitespace-only changes would otherwise be invisible, so show them as glyphs.
-*/
 function visibleText(segment: DiffSegment): string {
   return segment.kind === 'equal' || segment.text.trim() !== ''
     ? segment.text
@@ -203,13 +191,11 @@ function renderSegments(doc: Document, segments: readonly Segment[]): HTMLElemen
   return container;
 }
 
-// Keep in step with the height of `.tooltip::before` in CSS.
 const TOOLTIP_GAP_PX = 6;
 const TOOLTIP_EDGE_PX = 8;
 const HALF = 0.5;
 const TOAST_MS = 3000;
 const APPROVAL_MS = 1600;
-// A live region must exist before its text changes, or screen readers may skip it.
 const LIVE_REGION_DELAY_MS = 100;
 
 interface AriaNotifier {
@@ -220,10 +206,6 @@ function canAriaNotify(doc: Document): doc is Document & AriaNotifier {
   return 'ariaNotify' in doc && typeof doc.ariaNotify === 'function';
 }
 
-/**
-Has a screen reader read `message`: with `ariaNotify()` where the browser has it (Chrome 141,
-Firefox 150), else through a live region added to `root` empty and filled a moment later.
-*/
 function announce(doc: Document, root: ShadowRoot, message: string): void {
   if (canAriaNotify(doc)) {
     doc.ariaNotify(message);
@@ -237,25 +219,17 @@ function announce(doc: Document, root: ShadowRoot, message: string): void {
   }, LIVE_REGION_DELAY_MS);
 }
 
-/**
-Shows a connected element in the top layer, above page dialogs and fullscreen elements.
-*/
 function showOnTop(element: HTMLElement): void {
   element.popover = 'manual';
   element.showPopover();
 }
 
 interface Tooltip {
-  // Shows reasons for the corrections inside `diff` on hover and focus.
   readonly attach: (diff: HTMLElement) => void;
   readonly hide: () => void;
   readonly isShown: () => boolean;
 }
 
-/**
-One shared tooltip for every correction. It is `position: fixed` so the dialog's scroll clipping
-cannot cut it off. The pointer can move onto it (WCAG 1.4.13 "hoverable").
-*/
 function createTooltip(doc: Document, tooltip: HTMLElement): Tooltip {
   let current: HTMLElement | undefined;
   let pendingHide: ReturnType<typeof setTimeout> | undefined;
@@ -264,8 +238,6 @@ function createTooltip(doc: Document, tooltip: HTMLElement): Tooltip {
     clearTimeout(pendingHide);
     pendingHide = undefined;
   }
-  // Leaving a correction or the tooltip hides it only if the pointer did not enter the other: the
-  // browser fires that `mouseover` in the same task, before this timer.
   function hideSoon(): void {
     cancelHide();
     pendingHide = setTimeout(hide, 0);
@@ -325,11 +297,6 @@ function createTooltip(doc: Document, tooltip: HTMLElement): Tooltip {
   };
 }
 
-/**
-Whether a keydown is a bare Enter typed inside the dialog, away from anything that handles Enter
-itself: buttons click natively and a correction is only focused to read its reason. Enter while
-composing (IME), held down, or with a modifier is never treated as "apply".
-*/
 function isPlainEnterInDialog(event: KeyboardEvent, dialog: HTMLElement): boolean {
   if (
     event.key !== 'Enter' ||
@@ -351,10 +318,6 @@ function isPlainEnterInDialog(event: KeyboardEvent, dialog: HTMLElement): boolea
   );
 }
 
-/**
-Whether a pointer event hit the dialog's backdrop: the event targets the dialog itself (as
-`::backdrop` hits do) at a point outside the dialog's box.
-*/
 function isOnBackdrop(dialog: HTMLElement, event: PointerEvent): boolean {
   if (event.target !== dialog) {
     return false;
@@ -372,10 +335,6 @@ function hasNativeLightDismiss(dialog: HTMLElement): boolean {
   return 'closedBy' in dialog;
 }
 
-/**
-`closedby="any"` closes on a click outside in Chrome 134+ and Firefox 141+; older versions get the
-same behaviour from a press and release both on the backdrop.
-*/
 function closeOnBackdropClick(dialog: HTMLElement, close: () => void): void {
   if (hasNativeLightDismiss(dialog)) {
     return;
@@ -396,14 +355,10 @@ const APPLY = 'apply';
 
 export function createModal(doc: Document): Modal {
   const { host, root } = mountHost(doc);
-  // A native modal dialog sits in the top layer (above page dialogs and fullscreen elements), makes
-  // the page inert, keeps Tab inside, closes on Esc and returns focus when it closes.
   const dialog = el(doc, 'dialog', 'dialog');
   dialog.setAttribute('aria-label', 'Voran');
   dialog.setAttribute('closedby', 'any');
-  // Focusable so a click on the dialog's text keeps keyboard focus (and Enter) inside it.
   dialog.tabIndex = -1;
-  // Inside the dialog, so the backdrop does not cover it.
   const tooltipElement = el(doc, 'div', 'tooltip');
   tooltipElement.id = 'voran-tooltip';
   tooltipElement.setAttribute('role', 'tooltip');
@@ -413,20 +368,16 @@ export function createModal(doc: Document): Modal {
   root.append(dialog);
 
   const { promise: closed, resolve: resolveClosed } = Promise.withResolvers<CloseReason>();
-  // True while a correction is shown, so Enter applies it.
   let applyOnEnter = false;
 
   function close(reason: CloseReason): void {
     dialog.close(reason === 'apply' ? APPLY : '');
   }
   function onKeydown(event: KeyboardEvent): void {
-    // The page removed the dialog without closing it.
     if (!dialog.isConnected) {
       doc.removeEventListener('keydown', onKeydown, { capture: true });
       return;
     }
-    // The first Esc only hides the tooltip (WCAG 1.4.13 "dismissible"); cancelling the keydown
-    // keeps the dialog open. Otherwise Esc is left to the dialog's own close request.
     if (event.key === 'Escape' && tooltip.isShown()) {
       event.preventDefault();
       event.stopPropagation();
@@ -440,7 +391,6 @@ export function createModal(doc: Document): Modal {
     event.stopPropagation();
     close('apply');
   }
-  // Every way of closing (buttons, Enter, Esc, a click outside) ends here.
   dialog.addEventListener('close', () => {
     doc.removeEventListener('keydown', onKeydown, { capture: true });
     host.remove();
@@ -453,8 +403,6 @@ export function createModal(doc: Document): Modal {
   dialog.showModal();
 
   function render(body: readonly HTMLElement[], extra?: ErrorAction, applies = false): void {
-    // Only the primary button (or Enter) applies a correction; Cancel, Esc and a click outside
-    // discard it.
     applyOnEnter = applies;
     const closeButton = el(
       doc,
@@ -484,7 +432,6 @@ export function createModal(doc: Document): Modal {
     actions.append(closeButton);
     tooltip.hide();
     dialog.replaceChildren(el(doc, 'h2', undefined, 'Voran'), ...body, actions, tooltipElement);
-    // The dialog opened before its content existed, so `autofocus` alone found nothing to focus.
     closeButton.focus();
   }
 
@@ -521,9 +468,6 @@ export function showToast(doc: Document, message: string, durationMs: number = T
   }, durationMs);
 }
 
-/**
-A viewport position in CSS pixels, e.g. where the user right-clicked.
-*/
 export interface Point {
   readonly x: number;
   readonly y: number;
@@ -532,7 +476,6 @@ export interface Point {
 export type Anchor = Pick<DOMRectReadOnly, 'top' | 'left' | 'width' | 'height'>;
 
 const EDGE_PX = 8;
-// Keeps the indicator clear of the mouse cursor.
 const POINTER_OFFSET_X_PX = 12;
 const POINTER_OFFSET_Y_PX = 16;
 
@@ -544,11 +487,6 @@ function hasArea(at: Anchor): boolean {
   return at.width > 0 || at.height > 0;
 }
 
-/**
-Non-modal "working" pill while a request is in flight. Returns a function that removes it.
-Shown centred over the text when given an `Anchor`, next to the mouse for a `Point`, and in the
-bottom-right corner otherwise.
-*/
 export function showPending(doc: Document, at?: Anchor | Point | null): () => void {
   const { host, root } = mountHost(doc);
   const pill = el(doc, 'div', 'toast pending', 'Checking…');
@@ -577,10 +515,6 @@ export function showPending(doc: Document, at?: Anchor | Point | null): () => vo
 
 const APPROVAL_SIZE_PX = 28;
 
-/**
-Green checkmark for text that needs no fix. Appears centred over the checked text when given an
-`Anchor`, next to the mouse for a `Point`, and in the viewport centre otherwise.
-*/
 export function showApproval(
   doc: Document,
   at: Anchor | Point | null,
@@ -588,7 +522,6 @@ export function showApproval(
 ): void {
   const { host, root } = mountHost(doc);
   const badge = el(doc, 'div', 'approval', '✓');
-  // The announcement carries the meaning; the glyph is decoration.
   badge.setAttribute('aria-hidden', 'true');
   root.append(badge);
   showOnTop(badge);
@@ -607,7 +540,6 @@ export function showApproval(
     centreX = at.left + at.width * HALF;
     top = at.top + (at.height - APPROVAL_SIZE_PX) * HALF;
   }
-  // The translate(-50%) in the animation centres the badge on `left`; keep that centre on screen.
   badge.style.left = `${String(clamp(centreX, EDGE_PX + half, viewWidth - EDGE_PX - half))}px`;
   badge.style.top = `${String(clamp(top, EDGE_PX, viewHeight - APPROVAL_SIZE_PX - EDGE_PX))}px`;
   badge.style.transformOrigin = 'center';

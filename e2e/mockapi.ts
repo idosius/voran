@@ -14,8 +14,6 @@ import { text as readBody } from 'node:stream/consumers';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-// The only host the proxy lets through, to the mock below. Every other HTTPS host is refused, so
-// the smoke test never reaches a real API and never spends money.
 const API_HOST = 'api.anthropic.com';
 const HTTPS_PORT = 443;
 const MESSAGES_PATH = '/v1/messages';
@@ -30,38 +28,20 @@ const PAGE = `<!doctype html>
 <textarea aria-label="Text" cols="60">Die Kinder spielt im Garten.</textarea>
 </html>`;
 
-/**
-A request the extension sent to the mocked Messages API.
-*/
 export interface ApiRequest {
   headers: IncomingHttpHeaders;
   body: unknown;
 }
 
-/**
-An HTTP proxy that sends `api.anthropic.com` to a mocked Messages API and also serves the test
-page. Also catches fetches from the extension's service worker, which page-level request
-interception would miss in some browsers.
-*/
 export interface MockApi {
-  /**
-  Port of the proxy, which also serves the test page over plain HTTP.
-  */
   port: number;
   pageUrl: string;
   requests: ApiRequest[];
-  /**
-  What reached the proxy and the mock, with timestamps, for the failure log.
-  */
   events: string[];
-  /**
-  Queues response bodies; a request with nothing queued gets HTTP 500.
-  */
   reply: (...bodies: unknown[]) => void;
   close: () => Promise<void>;
 }
 
-// A self-signed certificate for the API host, made fresh per run (the browsers are told to accept it).
 function makeCertificate(dir: string): { cert: Buffer; key: Buffer } {
   const keyPath = path.join(dir, 'key');
   const certPath = path.join(dir, 'cert');
@@ -117,9 +97,6 @@ async function closeServer(server: Server): Promise<void> {
   });
 }
 
-/**
-Starts the mocked API and the proxy in front of it.
-*/
 export async function startMockApi(): Promise<MockApi> {
   const dir = mkdtempSync(path.join(tmpdir(), 'voran-e2e-'));
   const requests: ApiRequest[] = [];
@@ -142,8 +119,6 @@ export async function startMockApi(): Promise<MockApi> {
       response.writeHead(HTTP_NO_CONTENT, cors).end();
       return;
     }
-    // Queued replies answer corrections only, so a request to another endpoint (such as the key
-    // check's GET /v1/models) neither uses one up nor counts as a correction.
     if (request.method !== 'POST' || request.url !== MESSAGES_PATH) {
       response.writeHead(HTTP_NOT_FOUND, cors).end();
       return;
@@ -166,7 +141,6 @@ export async function startMockApi(): Promise<MockApi> {
       })
       .catch(() => {
         note('api request aborted');
-        // The browser aborted the request; nobody is left to answer.
         response.destroy();
       });
   });
@@ -174,7 +148,6 @@ export async function startMockApi(): Promise<MockApi> {
 
   const proxy = createServer((request: IncomingMessage, response: ServerResponse) => {
     note(`http ${request.method ?? '?'} ${request.url ?? '?'}`);
-    // Plain HTTP: the test page, reached directly over loopback (browsers skip the proxy there).
     if (request.url === '/page.html') {
       response.writeHead(HTTP_OK, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE);
       return;
@@ -183,7 +156,7 @@ export async function startMockApi(): Promise<MockApi> {
   });
   proxy.on('connect', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     socket.on('error', () => {
-      // The browser hung up; nothing to clean up.
+      socket.destroy();
     });
     note(`proxy CONNECT ${request.url ?? '?'}`);
     if (request.url !== `${API_HOST}:${String(HTTPS_PORT)}`) {

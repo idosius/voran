@@ -6,7 +6,6 @@ export const MODELS = {
 export const MAX_INPUT_CHARS = 8000;
 export const REQUEST_TIMEOUT_MS = 60_000;
 export const MENU_ID = 'voran';
-// One stored key per provider. The Anthropic key keeps the original name, so existing keys survive.
 export const STORAGE_KEYS_API_KEY = {
   anthropic: 'apiKey',
   openai: 'apiKeyOpenai',

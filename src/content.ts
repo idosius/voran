@@ -10,14 +10,12 @@ import { type Target, captureTarget } from './replace';
 
 const LOADED_FLAG = '__voranLoaded';
 
-// No reachable background, or no valid answer from it (e.g. undefined after an extension reload).
 const RELOADED: FixResponse = {
   ok: false,
   error: 'Extension was reloaded. Reload this page and try again.',
   needsOptions: false,
 };
 
-// The background's raw answer, or undefined when the extension context is gone.
 async function sendFix(request: BackgroundRequest): Promise<unknown> {
   try {
     return await chrome.runtime.sendMessage<BackgroundRequest, unknown>(request);
@@ -33,17 +31,12 @@ async function requestFix(text: string): Promise<FixResponse> {
 
 async function openOptions(): Promise<void> {
   const request: BackgroundRequest = { type: 'voran:open-options' };
-  try {
-    await chrome.runtime.sendMessage(request);
-  } catch {
-    // Extension context is gone; nothing to do.
-  }
+  await Promise.allSettled([chrome.runtime.sendMessage(request)]);
 }
 
 function init(): void {
   const state: { target: Target | null; point: Point | null } = { target: null, point: null };
 
-  // The selection must be captured at right-click time: opening the modal steals focus.
   document.addEventListener(
     'contextmenu',
     (event) => {
@@ -78,7 +71,6 @@ function init(): void {
   });
 }
 
-// The background worker may inject this script into a tab that already has it.
 if (Reflect.get(globalThis, LOADED_FLAG) !== true) {
   Reflect.set(globalThis, LOADED_FLAG, true);
   init();

@@ -3,15 +3,8 @@ import { DEFAULT_SETTINGS, type Settings } from '../src/languages';
 import optionsHtml from '../src/options.html?raw';
 import type { PermissionsApi } from '../src/permissions';
 
-/**
-Settings for tests that need a complete set: the defaults plus a text language, which has none.
-*/
 export const SETTINGS: Settings = { ...DEFAULT_SETTINGS, language: 'English' };
 
-/**
-Every mounted `<voran-root>` host. The host sits outside any role tree, so it is found by tag with a
-tree walk rather than a selector.
-*/
 export function hosts(): HTMLElement[] {
   const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_ELEMENT, {
     acceptNode: (node) => {
@@ -29,10 +22,6 @@ export function hosts(): HTMLElement[] {
   return found;
 }
 
-/**
-The shadow root of the mounted `<voran-root>` host, typed as an element because Testing Library's
-`within` only accepts HTMLElement although its queries work on any query root.
-*/
 export function shadowRoot(): HTMLElement {
   const root = hosts()[0]?.shadowRoot;
   if (!isQueryRoot(root)) {
@@ -45,9 +34,6 @@ function isQueryRoot(root: unknown): root is HTMLElement {
   return root instanceof ShadowRoot;
 }
 
-/**
-Gives `document` an `ariaNotify` mock, as in browsers that have it. Undo with `unstubAriaNotify`.
-*/
 export function stubAriaNotify(): Mock<(announcement: string) => void> {
   const notify = vi.fn<(announcement: string) => void>();
   Object.defineProperty(document, 'ariaNotify', { configurable: true, value: notify });
@@ -58,12 +44,6 @@ export function unstubAriaNotify(): void {
   Reflect.deleteProperty(document, 'ariaNotify');
 }
 
-/**
-The first text node inside an element. Ranges need text nodes, which Testing Library does not query.
-*/
-/**
-Narrows a value that a test expects to exist; throws with the given description when it does not.
-*/
 export function defined<T>(value: T | null | undefined, what: string): T {
   if (value === null || value === undefined) {
     throw new TypeError(`expected ${what}`);
@@ -85,10 +65,6 @@ export interface SystemBlock {
   cache_control?: unknown;
 }
 
-/**
-The parts of a JSON request body that tests read. `system` and `tools` exist in the bodies of the
-tests that read them.
-*/
 export interface SentBody extends Record<string, unknown> {
   system: SystemBlock[];
   tools: { name: string; input_schema: { properties: object; required?: string[] } }[];
@@ -98,9 +74,6 @@ function isSentBody(value: unknown): value is SentBody {
   return typeof value === 'object' && value !== null;
 }
 
-/**
-The URL, options and parsed JSON body of one call to a mocked `fetch`.
-*/
 export function sentRequest(
   fetchImpl: typeof fetch,
   call = 0,
@@ -116,9 +89,6 @@ export function sentRequest(
   return { url, init, body };
 }
 
-/**
-An in-memory stand-in for `chrome.storage.StorageArea`. `data` exposes what was written.
-*/
 export interface MemoryStorage {
   data: Record<string, unknown>;
   get: (keys: string | string[]) => Promise<Record<string, unknown>>;
@@ -152,9 +122,6 @@ export function memoryStorage(initial: Record<string, unknown> = {}): MemoryStor
   };
 }
 
-/**
-A `PermissionsApi` that grants or refuses every check and request, with the mocks to inspect.
-*/
 export function fakePermissions(granted: boolean): {
   api: PermissionsApi;
   contains: Mock<PermissionsApi['contains']>;
@@ -165,10 +132,6 @@ export function fakePermissions(granted: boolean): {
   return { api: { contains, request }, contains, request };
 }
 
-/**
-Puts the body of `src/options.html` into the document, without its script, as the options page
-tests need the real markup. Built from parsed nodes because `innerHTML` is not allowed.
-*/
 export function mountOptionsPage(): void {
   const parser = new DOMParser();
   const parsed = parser.parseFromString(optionsHtml, 'text/html');

@@ -7,18 +7,12 @@ export interface DiffSegment {
   readonly text: string;
 }
 
-// Unicode word boundaries: whole words, including apostrophes and accented letters. Whitespace and
-// punctuation come out as their own tokens.
 const SEGMENTER = new Intl.Segmenter(undefined, { granularity: 'word' });
 
 function tokenize(text: string): string[] {
   return Array.from(SEGMENTER.segment(text), (part) => part.segment);
 }
 
-/**
-Word-level inline diff of two texts. Empty when the texts are identical.
-Concatenating the `equal` and `remove` segments yields the original; `equal` and `add` yield the fixed text.
-*/
 export function inlineDiff(original: string, fixed: string): DiffSegment[] {
   if (original === fixed) {
     return [];
@@ -31,9 +25,6 @@ export function inlineDiff(original: string, fixed: string): DiffSegment[] {
   });
 }
 
-/**
-A token of one text matched to a token of another: its character range in each.
-*/
 export interface TokenMatch {
   readonly fromStart: number;
   readonly fromEnd: number;
@@ -41,10 +32,6 @@ export interface TokenMatch {
   readonly toEnd: number;
 }
 
-/**
-Word-level alignment of `from` onto `to` with the same diff as `inlineDiff`: the token pairs the two
-texts share, in order. `same` decides whether two tokens count as equal.
-*/
 export function alignTokens(
   from: string,
   to: string,

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Voran: Chrome + Firefox extension (Manifest V3, TypeScript, no framework, one source). Select text, right-click **Fix text with Voran**, Claude, OpenAI or OpenRouter (chosen in options, models in `MODELS`, `constants.ts`) returns a correction shown as an inline word diff; apply (button/Enter) replaces the selection, Cancel/Esc/click outside discards. Usage and known limitations: [README.md](README.md). Browser check (`verify` skill) and manual checklist: [TESTING.md](TESTING.md). Design decisions not evident from the code (message flow, API key, providers, tools, cache, modal, replace, options): [ARCHITECTURE.md](ARCHITECTURE.md).
+Voran: Chrome + Firefox extension (Manifest V3, TypeScript, no framework, one source). Select text, right-click **Fix text with Voran**, Claude, OpenAI or OpenRouter (chosen in options, models in `MODELS`, `constants.ts`) returns a correction shown as an inline word diff; apply (button/Enter) replaces the selection, Cancel/Esc/click outside discards. Usage and known limitations: [README.md](README.md). Browser check (`verify` skill) and manual checklist: [TESTING.md](TESTING.md). Design decisions not evident from the code (message flow, API key, providers, tools, cache, modal, replace, options): [ARCHITECTURE.md](ARCHITECTURE.md) and the ADRs in [docs/adr/](docs/adr/).
 
 ## Commands
 
@@ -22,6 +22,7 @@ Setup: `mise install`, then `npm ci` (versions: `mise.toml`, `engines`/`devEngin
 ## Conventions
 
 - ESLint enables every rule (`all` configs; exceptions with reasons in `eslint.config.js`).
+- No code comments (`voran/no-comments`, `eslint-rules/no-comments.js`): record a non-obvious decision in an ADR in `docs/adr/`, file an issue for a workaround. Pre-existing comments are counted in `eslint-suppressions.json`; after deleting some, run `npx eslint . --prune-suppressions`. `/delete-comments` skill repeats the cleanup.
 - tsconfig maximally strict (`tsconfig.json`; `tsconfig.node.json` for build/config files); no enums/namespaces/parameter properties (`erasableSyntaxOnly`).
 - `background.ts`, `content.ts`, `options.ts` only wire `chrome.*` into `fixhandler.ts`/`flow.ts`/`optionspage.ts`; untested, excluded from coverage. Put new logic in testable modules (coverage thresholds in `vitest.config.ts`; happy-dom, mocked `fetch`).
 - happy-dom lacks top layer, popovers, Esc close requests; `tests/setup.ts` shims the last two.

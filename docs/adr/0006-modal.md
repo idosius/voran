@@ -1,0 +1,16 @@
+# 6. The correction dialog
+
+Date: 2026-12-08. Status: accepted. Files: `src/modal.ts`, `build.mjs`, `vitest.config.ts`.
+
+- The shadow root is closed in release builds, so page scripts cannot read the correction or click Apply (the page could otherwise use the user's API key as a free model and read its answers). It is open in dev builds and tests, where Playwright and Testing Library need to reach the dialog. `VORAN_RELEASE` is replaced by `build.mjs` (true only in release builds) and `vitest.config.ts` (false).
+- The dialog resolves with how the user dismissed it: `apply` only when the user chose to apply; any other dismissal is `cancel`.
+- Segments carry the reason per correction; without them only the plain diff is shown.
+- Whitespace-only changes would otherwise be invisible, so they are shown as glyphs.
+- The word diff splits on Unicode word boundaries: whole words, including apostrophes and accented letters; whitespace and punctuation are their own tokens.
+- A native modal `<dialog>` sits in the top layer (above page dialogs and fullscreen elements), makes the page inert, keeps Tab inside, closes on Esc and returns focus. The dialog is focusable so a click on its text keeps keyboard focus (and Enter) inside. The tooltip lives inside the dialog, so the backdrop does not cover it. The dialog opens before its content exists, so focus is set explicitly (`autofocus` alone finds nothing).
+- Every way of closing (buttons, Enter, Esc, a click outside) ends in the dialog's `close` event. Only the primary button or Enter applies; Cancel, Esc and a click outside discard. If the page removes the dialog without closing it, that counts as cancel.
+- Enter applies only as a bare Enter typed away from anything that handles Enter itself (buttons click natively; a focused correction only shows its reason). Enter while composing (IME), held down or with a modifier never applies.
+- `closedby="any"` closes on a click outside in Chrome 134+ and Firefox 141+; older versions get the same from a press and release both on the backdrop (a press outside released inside, such as a dragged text selection, is not a click outside).
+- One shared tooltip shows each correction's reason on hover and focus. It is `position: fixed`, so the dialog's scroll clipping cannot cut it off, and the pointer can move onto it (WCAG 1.4.13 "hoverable"); leaving a correction or the tooltip hides it only if the pointer did not enter the other, because the browser fires that `mouseover` in the same task, before the hide timer. The first Esc only hides the tooltip (WCAG 1.4.13 "dismissible"); cancelling the keydown keeps the dialog open. The tooltip gap constant must stay in step with the height of `.tooltip::before` in CSS.
+- Announcements use `ariaNotify()` where the browser has it (Chrome 141, Firefox 150), else a live region that is added empty and filled a moment later (a live region must exist before its text changes, or screen readers may skip it). The checkmark glyph is decoration; the announcement carries the meaning.
+- The "working" pill and the checkmark are centred over the text when it has a box, next to the mouse (kept clear of the cursor) otherwise, else in a corner or the viewport centre. The badge animation's `translate(-50%)` centres it on `left`, so that centre is kept on screen.

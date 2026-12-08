@@ -11,9 +11,6 @@ import type { FixResponse, StartMessage } from './messages';
 import { NoAccessError, type PermissionsApi, requireApiAccess } from './permissions';
 import { PROVIDER_INFO, apiKeySchema } from './providers';
 
-/**
-What the background script needs to answer a `voran:fix` request, so tests can pass fakes.
-*/
 export interface FixHandlerDeps {
   readonly storage: { get: (keys: string[]) => Promise<Record<string, unknown>> };
   readonly permissions: PermissionsApi;
@@ -21,14 +18,9 @@ export interface FixHandlerDeps {
   readonly fix?: typeof fixText;
 }
 
-/**
-Answers `voran:fix` requests: reads the key and settings, checks API access only when the API is
-called, and turns every failure into an error response.
-*/
 export function createFixHandler(deps: FixHandlerDeps): (text: string) => Promise<FixResponse> {
   const { storage, permissions, cache, fix = fixText } = deps;
   return async (text) => {
-    // One read, so the provider and its key always come from the same moment.
     const stored = await storage.get([
       ...Object.values(STORAGE_KEYS_API_KEY),
       STORAGE_KEY_LANGUAGE,
@@ -51,8 +43,6 @@ export function createFixHandler(deps: FixHandlerDeps): (text: string) => Promis
     const apiKey = key.data;
     const chosen = { ...settings, language };
     try {
-      // Access is checked only when the API is called: cached results and text without letters
-      // need no request.
       const result = await cache.run(text, chosen, async () => {
         if (hasLetters(text)) {
           await requireApiAccess(permissions, settings.provider);
@@ -70,17 +60,11 @@ export function createFixHandler(deps: FixHandlerDeps): (text: string) => Promis
   };
 }
 
-/**
-The tab messaging and script injection `sendStart` needs, so tests can pass fakes.
-*/
 export interface TabsApi {
   readonly sendMessage: (tabId: number, message: StartMessage, frameId: number) => Promise<void>;
   readonly injectContentScript: (tabId: number, frameId: number) => Promise<void>;
 }
 
-/**
-Sends `voran:start` to a frame, injecting the content script first if the tab predates install.
-*/
 export async function sendStart(
   tabs: TabsApi,
   tabId: number,
@@ -90,7 +74,6 @@ export async function sendStart(
   try {
     await tabs.sendMessage(tabId, message, frameId);
   } catch (error) {
-    // Only a missing content script (tab predates install) warrants injection.
     if (!(error instanceof Error) || !error.message.includes('Receiving end does not exist')) {
       throw error;
     }
