@@ -68,6 +68,9 @@ function options(target) {
     target: target.esbuildTarget,
     minify: release,
     sourcemap: !release,
+    // Release builds close the dialog's shadow root to the page (modal.ts). Dev builds keep it
+    // open so Playwright (the verify skill) can reach the dialog.
+    define: { VORAN_RELEASE: String(release) },
     logLevel: 'info',
   };
 }

@@ -127,9 +127,19 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return element;
 }
 
+// Replaced by `build.mjs` (true only in release builds) and `vitest.config.ts` (false).
+declare const VORAN_RELEASE: boolean;
+
+/**
+Closed in release builds, so page scripts cannot read the correction or click Apply (the page
+could otherwise use the user's API key as a free model and read its answers). Open in dev builds
+and tests, where Playwright and Testing Library need to reach the dialog.
+*/
+export const SHADOW_MODE: ShadowRootMode = VORAN_RELEASE ? 'closed' : 'open';
+
 function mountHost(doc: Document): { host: HTMLElement; root: ShadowRoot } {
   const host = doc.createElement('voran-root');
-  const root = host.attachShadow({ mode: 'open' });
+  const root = host.attachShadow({ mode: SHADOW_MODE });
   const style = doc.createElement('style');
   style.textContent = CSS;
   root.append(style);

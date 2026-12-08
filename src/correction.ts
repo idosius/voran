@@ -208,12 +208,45 @@ function interpret(reply: Reply, original: string): Outcome {
   return reply.kind === 'tool' ? parseToolCalls(reply.calls, original) : undefined;
 }
 
+// A correction may add this many characters, or twice the length of what it replaces if that is more.
+const MAX_ADDED_CHARS = 40;
+const GROWTH_FACTOR = 2;
+export const MAX_REASON_CHARS = 120;
+// Bidi controls, zero-width characters and other invisible format characters (Unicode Cf).
+const FORMAT_CHARACTER = /\p{Cf}/gu;
+
+/**
+Guards against text in the selection that tells the model to rewrite it (prompt injection): a
+spelling or grammar fix neither adds a long passage nor invisible characters that could disguise
+what the dialog shows (bidi overrides reorder the displayed text). Such corrections are dropped.
+*/
+function isPlausibleChange(segment: ChangedSegment): boolean {
+  const added = segment.fixed.length - segment.original.length;
+  if (added > Math.max(MAX_ADDED_CHARS, segment.original.length * GROWTH_FACTOR)) {
+    return false;
+  }
+  const kept = new Set(segment.original.match(FORMAT_CHARACTER));
+  return (segment.fixed.match(FORMAT_CHARACTER) ?? []).every((char) => kept.has(char));
+}
+
+/**
+Reasons are asked to be short; a long one is cut, so injected text cannot fill the tooltip.
+*/
+function clipReason(reason: string): string {
+  const segmenter = new Intl.Segmenter();
+  const characters = Array.from(segmenter.segment(reason), (part) => part.segment);
+  return characters.length <= MAX_REASON_CHARS
+    ? reason
+    : `${characters.slice(0, MAX_REASON_CHARS - 1).join('')}…`;
+}
+
 /**
 Places each correction on the real input. The model's echo (unchanged pieces plus each correction's
 `original`) is aligned word by word onto the input, so text the model dropped, added or re-typed
 (whitespace, quotes) anywhere cannot shift a correction onto the wrong spot. Unchanged pieces are
 taken from the input itself, never from the echo. A correction whose `original` does not line up
-as one piece with the same text in the input is dropped. Returns undefined when
+as one piece with the same text in the input is dropped, and so is an implausible one
+(`isPlausibleChange`). Returns undefined when
 corrections were reported but none could be placed.
 */
 function fromSegments(segments: readonly Segment[], original: string): FixResult | undefined {
@@ -241,13 +274,13 @@ function fromSegments(segments: readonly Segment[], original: string): FixResult
       continue;
     }
     reported += 1;
-    if (position < cursor) {
+    if (position < cursor || !isPlausibleChange(segment)) {
       continue;
     }
     if (position > cursor) {
       aligned.push({ text: original.slice(cursor, position) });
     }
-    aligned.push(segment);
+    aligned.push({ ...segment, reason: clipReason(segment.reason) });
     cursor = position + segment.original.length;
   }
   if (reported > 0 && aligned.every((part) => !isChangedSegment(part))) {

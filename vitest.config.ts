@@ -1,6 +1,8 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  // Tests run the dev build's open shadow root (`SHADOW_MODE`, src/modal.ts).
+  define: { VORAN_RELEASE: 'false' },
   test: {
     environment: 'happy-dom',
     include: ['tests/**/*.test.ts'],
