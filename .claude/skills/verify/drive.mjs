@@ -15,7 +15,7 @@ const EXT = patchPermissions ? mkdtempSync(path.join(tmpdir(), 'voran-ext-')) : 
 if (patchPermissions) {
   cpSync(BUILD, EXT, { recursive: true });
   const manifest = JSON.parse(readFileSync(`${EXT}/manifest.json`, 'utf8'));
-  manifest.host_permissions.push(...(manifest.optional_host_permissions ?? []));
+  (manifest.host_permissions ??= []).push(...(manifest.optional_host_permissions ?? []));
   delete manifest.optional_host_permissions;
   writeFileSync(`${EXT}/manifest.json`, JSON.stringify(manifest));
 }
@@ -264,12 +264,13 @@ await page.keyboard.press('Escape');
 // ---- 9. Other providers: OpenAI (Responses API) and OpenRouter (chat completions), each mocked
 // in its own reply shape.
 const segments = (text, wrong, right) => {
-  const [before, after] = text.split(wrong);
+  const at = text.indexOf(wrong);
+  if (at === -1) throw new Error(`"${wrong}" not in "${text}"`);
   return {
     segments: [
-      { text: before },
+      { text: text.slice(0, at) },
       { original: wrong, fixed: right, reason: 'Grammar' },
-      { text: after },
+      { text: text.slice(at + wrong.length) },
     ],
   };
 };
