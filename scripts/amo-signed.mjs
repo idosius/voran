@@ -7,8 +7,8 @@
 // AMO_JWT_ISSUER and AMO_JWT_SECRET.
 // Only a re-run (GITHUB_RUN_ATTEMPT above 1) picks up a version AMO already has: a re-run builds the
 // same commit, while a new push that keeps the version would ship an XPI built from older code.
-// Exit code: 0 when the signed file is downloaded, 3 when AMO has no such version (upload it with
-// `web-ext sign`), 4 when the version is from an earlier commit (AMO never takes a version number
+// Exit code: 0 when the signed file is downloaded, 64 when AMO has no such version (upload it with
+// `web-ext sign`), 65 when the version is from an earlier commit (AMO never takes a version number
 // twice, so only a version bump can release this commit), 1 when AMO rejected it, the wait timed out
 // or a request failed.
 
@@ -21,8 +21,9 @@ import { TextEncoder } from 'node:util';
 import * as z from '../src/zod.ts';
 
 const API = 'https://addons.mozilla.org/api/v5/';
-const NOT_UPLOADED = 3;
-const TAKEN = 4;
+// Above the codes Node itself exits with (1 to 14), so a crash never reads as one of these.
+const NOT_UPLOADED = 64;
+const TAKEN = 65;
 const NOT_FOUND = 404;
 const POLL_MS = 30_000;
 const MS_PER_SECOND = 1000;

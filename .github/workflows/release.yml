@@ -5,7 +5,7 @@ name: Release
 # and the GitHub release with all files attached. To release, run `npm version patch|minor|major`
 # in a pull request. If a run fails after the upload to AMO (for example while waiting for approval),
 # re-run it: signing picks up the version AMO already has instead of uploading it again. A new push
-# that keeps a version an earlier commit uploaded skips the release with a warning: bump the version.
+# that keeps a version an earlier commit uploaded fails with an error that says to bump the version.
 
 on:
   push:
@@ -74,12 +74,11 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-      # amo-signed.mjs exits 3 when AMO has no such version yet; otherwise it waits for the version an
-      # earlier run uploaded and downloads it, since web-ext sign cannot upload a version twice.
-      # It exits 4 when an earlier commit uploaded this version (say, a cancelled run): this push is
-      # not a release, so the remaining steps are skipped with a warning instead of failing the run.
+      # amo-signed.mjs exits 64 when AMO has no such version yet; otherwise it waits for the version
+      # an earlier run uploaded and downloads it, since web-ext sign cannot upload a version twice.
+      # It exits 65 when an earlier commit uploaded this version (say, a cancelled run): the run fails
+      # with an error and a job summary that say to bump the version.
       - name: Sign Firefox add-on (AMO unlisted)
-        id: sign
         env:
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
@@ -87,7 +86,7 @@ jobs:
           xpi_path="artifacts/voran-firefox-$VERSION.xpi"
           status=0
           node scripts/amo-signed.mjs dist/firefox "$xpi_path" 1800 || status=$?
-          if [ "$status" = 3 ]; then
+          if [ "$status" = 64 ]; then
             npx web-ext sign --channel unlisted --source-dir dist/firefox --artifacts-dir signed \
               --upload-source-code "artifacts/voran-source-$VERSION.zip" \
               --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" \
@@ -95,17 +94,16 @@ jobs:
             xpi=$(find signed -name '*.xpi' -print -quit)
             test -n "$xpi"
             mv "$xpi" "$xpi_path"
-          elif [ "$status" = 4 ]; then
-            message="AMO already has version $VERSION from an earlier commit, so this commit is not released. Bump the version (npm version patch) to release it."
-            echo "::warning title=Release skipped::$message"
+          elif [ "$status" = 65 ]; then
+            message="AMO already has version $VERSION from an earlier commit, so this commit cannot be released. Bump the version (npm version patch) in a pull request."
+            echo "::error title=Version already on AMO::$message"
             echo "$message" >> "$GITHUB_STEP_SUMMARY"
-            echo "skipped=true" >> "$GITHUB_OUTPUT"
+            exit 1
           elif [ "$status" != 0 ]; then
             exit "$status"
           fi
 
       - name: Write Firefox update manifest
-        if: steps.sign.outputs.skipped != 'true'
         run: |
           node -e '
             const { VERSION, GITHUB_REPOSITORY } = process.env;
@@ -115,7 +113,6 @@ jobs:
           '
 
       - name: Create tag and release
-        if: steps.sign.outputs.skipped != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
