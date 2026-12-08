@@ -80,7 +80,7 @@ jobs:
           if [ -n "$deleted" ]; then
             printf 'Deleted test files:\n%s\n' "$deleted"; failed=1
           fi
-          guarded=$(git diff --name-only "$BASE"...HEAD -- .github/workflows vitest.config.ts e2e/vitest.config.ts eslint.config.js tsconfig.json tsconfig.node.json .claude/settings.json)
+          guarded=$(git diff --name-only "$BASE"...HEAD -- .github/workflows vitest.config.ts e2e/vitest.config.ts e2e/tsconfig.json .puppeteerrc.js eslint.config.js tsconfig.json tsconfig.node.json .claude/settings.json)
           if [ -n "$guarded" ]; then
             printf 'Changed CI, test, lint or agent config:\n%s\n' "$guarded"; failed=1
           fi

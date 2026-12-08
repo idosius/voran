@@ -59,7 +59,16 @@ describe('voran in Chrome', () => {
     await mkdir(RESULTS, { recursive: true });
     const base = path.join(RESULTS, context.task.name.replaceAll(/\W+/gu, '-'));
     await voran.page.screenshot({ path: `${base}.png` });
-    await writeFile(`${base}.log`, voran.errors.join('\n'));
+    await writeFile(
+      `${base}.log`,
+      [
+        '# Browser errors',
+        ...voran.errors,
+        '# Proxy and mock API',
+        ...(mock?.events ?? []),
+        `# Correction requests: ${String(mock?.requests.length ?? 0)}`,
+      ].join('\n'),
+    );
   });
 
   afterAll(async () => {
