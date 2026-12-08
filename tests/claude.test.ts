@@ -446,6 +446,19 @@ describe(fixText, () => {
     ]);
   });
 
+  it('keeps a reason within the limit in characters though longer in code units', async () => {
+    // Each flag is one character but four UTF-16 code units.
+    const reason = '🇩🇪'.repeat(MAX_REASON_CHARS);
+    const change = { original: 'Welt', fixed: 'Welt!', reason };
+    const result = await fix(
+      'Hallo Welt',
+      'k',
+      fetchReturning(jsonResponse(toolUse({ segments: [{ text: 'Hallo ' }, change] }))),
+    );
+
+    expect(result.segments).toStrictEqual([{ text: 'Hallo ' }, change]);
+  });
+
   it('ignores no-op corrections', async () => {
     const noop = { original: 'a', fixed: 'a', reason: 'same' };
     const result = await fix(

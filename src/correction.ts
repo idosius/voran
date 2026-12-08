@@ -262,6 +262,10 @@ function assertPlausible(segments: readonly Segment[], original: string): void {
 Reasons are asked to be short; a long one is cut, so injected text cannot fill the tooltip.
 */
 function clipReason(reason: string): string {
+  // Every character is at least one UTF-16 code unit: a short string needs no segmenting.
+  if (reason.length <= MAX_REASON_CHARS) {
+    return reason;
+  }
   const segmenter = new Intl.Segmenter();
   const characters = Array.from(segmenter.segment(reason), (part) => part.segment);
   return characters.length <= MAX_REASON_CHARS
