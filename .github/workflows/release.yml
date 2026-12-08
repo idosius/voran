@@ -57,6 +57,9 @@ jobs:
       - run: npm run check
       - run: npm run build:release
       - run: npm run lint:firefox
+      # The e2e smoke test (Chrome, mocked API) on the build about to be signed.
+      - run: npm run browsers:e2e
+      - run: npm run test:e2e
 
       - name: Package Chrome build and source
         run: |

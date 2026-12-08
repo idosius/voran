@@ -12,6 +12,7 @@ npm run start:firefox  # web-ext run with dist/firefox, auto-reload
 npm run lint:firefox   # web-ext lint --self-hosted (build first)
 npm run check          # typecheck + lint (--max-warnings 0) + format:check + test (with coverage)
 npx vitest run tests/diff.test.ts   # one file; -t "name" for one test
+npm run test:e2e       # smoke test: release build in Chrome, mocked API (needs build:release, browsers:e2e)
 node eval/run.mjs --fake perfect    # free eval self-check (must fail)
 ANTHROPIC_API_KEY=... node eval/run.mjs --label NAME  # eval vs eval/results/baseline.json; --provider openai needs OPENAI_API_KEY too (judge stays Claude)
 ```
