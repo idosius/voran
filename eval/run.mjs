@@ -7,8 +7,9 @@
 //   node eval/run.mjs --fake lazy                                # free self-check: must score ~0%
 //
 // Options: --label NAME (saves eval/results/NAME.json), --reps N (runs per case, default 2),
-// --only ID_PREFIX (e.g. --only de), --provider anthropic|openai (default anthropic; openai also
-// needs OPENAI_API_KEY, the judge always uses ANTHROPIC_API_KEY), --no-list-first (drops the
+// --only ID_PREFIX (e.g. --only de), --provider anthropic|openai|openrouter (default anthropic;
+// openai also needs OPENAI_API_KEY, openrouter OPENROUTER_API_KEY, the judge always uses
+// ANTHROPIC_API_KEY), --no-list-first (drops the
 // instruction to name the mistakes in plain text before the tool call, to measure its effect;
 // real runs only).
 // After a run, the table also shows eval/results/baseline.json for comparison, if it exists.
@@ -30,6 +31,7 @@ const JUDGE_MODEL = 'claude-sonnet-5-5';
 // OpenAI model ids in replies may carry a snapshot suffix, so prices match by prefix.
 const PRICES = {
   'claude-haiku-5-5': { in: 0.1, out: 0.5 },
+  'anthropic/claude-haiku-5.5': { in: 0.1, out: 0.5 },
   'claude-sonnet-5-5': { in: 2, out: 10 },
   'gpt-6-luna': { in: 0.1, out: 0.5 },
 };
@@ -55,17 +57,23 @@ if (fake !== undefined && options['no-list-first']) {
   // Fake replies ignore the prompt, so the flag would change nothing.
   throw new Error('--no-list-first needs a real run, not --fake');
 }
-if (provider !== 'anthropic' && provider !== 'openai') {
-  throw new Error('--provider must be "anthropic" or "openai"');
+// The environment variable holding each provider's key.
+const KEY_VARIABLES = {
+  anthropic: 'ANTHROPIC_API_KEY',
+  openai: 'OPENAI_API_KEY',
+  openrouter: 'OPENROUTER_API_KEY',
+};
+if (!Object.hasOwn(KEY_VARIABLES, provider)) {
+  throw new Error('--provider must be "anthropic", "openai" or "openrouter"');
 }
 // The judge is always Claude, so a real run needs an Anthropic key either way.
 const apiKey = fake ? 'fake' : process.env.ANTHROPIC_API_KEY;
 if (!apiKey) {
   throw new Error('Set ANTHROPIC_API_KEY, or use --fake perfect / --fake lazy for a free check.');
 }
-const appKey = fake || provider === 'anthropic' ? apiKey : process.env.OPENAI_API_KEY;
+const appKey = fake || provider === 'anthropic' ? apiKey : process.env[KEY_VARIABLES[provider]];
 if (!appKey) {
-  throw new Error('Set OPENAI_API_KEY to evaluate --provider openai.');
+  throw new Error(`Set ${KEY_VARIABLES[provider]} to evaluate --provider ${provider}.`);
 }
 
 // ---------- cases ----------
@@ -118,6 +126,15 @@ function fakeToolReply(name, input) {
   if (provider === 'openai') {
     const output = [{ type: 'function_call', name, arguments: JSON.stringify(input) }];
     return { model: 'fake', status: 'completed', usage, output };
+  }
+  if (provider === 'openrouter') {
+    const toolCalls = [{ type: 'function', function: { name, arguments: JSON.stringify(input) } }];
+    const message = { role: 'assistant', content: null, tool_calls: toolCalls };
+    return {
+      model: 'fake',
+      usage: { prompt_tokens: 0, completion_tokens: 0 },
+      choices: [{ finish_reason: 'tool_calls', message }],
+    };
   }
   const content = [{ type: 'tool_use', name, input }];
   return { model: 'fake', stop_reason: 'tool_use', usage, content };
@@ -400,9 +417,21 @@ function cost(model, usage) {
 
 /**
 Usage in Anthropic's terms. OpenAI counts cached tokens inside input_tokens and reports them in
-input_tokens_details.cached_tokens; cache writes cost nothing extra there.
+input_tokens_details.cached_tokens; cache writes cost nothing extra there. OpenRouter uses the Chat
+Completions names: prompt_tokens includes cache reads (prompt_tokens_details.cached_tokens) and,
+with an Anthropic upstream, cache writes (prompt_tokens_details.cache_write_tokens).
 */
 function anthropicUsage(usage) {
+  if (usage?.prompt_tokens !== undefined) {
+    const cached = usage.prompt_tokens_details?.cached_tokens ?? 0;
+    const written = usage.prompt_tokens_details?.cache_write_tokens ?? 0;
+    return {
+      input_tokens: usage.prompt_tokens - cached - written,
+      output_tokens: usage.completion_tokens,
+      cache_read_input_tokens: cached,
+      cache_creation_input_tokens: written,
+    };
+  }
   const cached = usage?.input_tokens_details?.cached_tokens;
   if (cached === undefined) return usage;
   return {

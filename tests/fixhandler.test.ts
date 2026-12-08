@@ -97,6 +97,21 @@ describe(createFixHandler, () => {
     );
   });
 
+  it('uses the key stored for OpenRouter when OpenRouter is selected', async () => {
+    const { handle, fix } = handler({
+      provider: 'openrouter',
+      apiKeyOpenai: 'sk-proj-2',
+      apiKeyOpenrouter: 'sk-or-v1-3',
+    });
+    await handle('Helo.');
+
+    expect(fix).toHaveBeenCalledWith(
+      'Helo.',
+      'sk-or-v1-3',
+      expect.objectContaining({ provider: 'openrouter' }),
+    );
+  });
+
   it('asks for the options page when API access is withheld', async () => {
     const { handle, fix } = handler(
       { apiKey: 'sk-ant-1' },

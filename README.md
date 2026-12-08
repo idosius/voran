@@ -4,14 +4,14 @@
 
 Writing emails, chat messages or forum posts in a language you're still learning? Voran fixes your spelling and grammar and shows you why. You get better at the language just by writing in it, every day, wherever you already write. No flashcards, no separate app.
 
-Works in Chrome, Firefox and other Chromium browsers like Edge, Brave, Opera and Vivaldi, powered by Claude Haiku (or OpenAI's GPT-6 Luna, if that's more your style).
+Works in Chrome, Firefox and other Chromium browsers like Edge, Brave, Opera and Vivaldi, powered by Claude Haiku (or OpenAI's GPT-6 Luna, if that's more your style, or Claude Haiku through OpenRouter).
 
 ![Voran dialog correcting the German sentence "ich essen leckerige Pizze" to "ich esse leckere Pizzen", with removed words struck through, added words highlighted, and a tooltip giving the reason for one change](voran_screenshot.jpg)
 
 ## Requirements
 
 - Chrome 148 or newer (or another Chromium browser based on version 148 or newer), or desktop Firefox 140 or newer
-- An API key from Anthropic or OpenAI. Your provider bills each check to your account.
+- An API key from Anthropic, OpenAI or OpenRouter. Your provider bills each check to your account.
 - Only to build it yourself: Node.js 26 or newer
 
 ## Install
@@ -45,9 +45,9 @@ This creates one folder per browser: `dist/chrome/` and `dist/firefox/`. Load `d
 
 Voran opens its options page right after you install it. There you:
 
-1. **Pick the AI service** under **Use AI from**. Anthropic is the default; OpenAI is the alternative.
-2. **Paste your API key** for that service. The eye button shows the key so you can check it. **Test key** checks, for free, that the key works and can use Voran's model. It can't see whether your account still has credit.
-3. **Allow access** if you see an **Allow access to api.anthropic.com** (or api.openai.com) button. Voran needs it to send your text for correction. If you remove it later, Voran asks again.
+1. **Pick the AI service** under **Use AI from**. Anthropic is the default; OpenAI and OpenRouter are the alternatives.
+2. **Paste your API key** for that service. The eye button shows the key so you can check it. **Test key** checks, for free, that the key works and can use Voran's model. It can't see whether your account still has credit. For OpenRouter it checks only the key: OpenRouter's model list is public.
+3. **Allow access** if you see an **Allow access to api.anthropic.com** (or api.openai.com, openrouter.ai) button. Voran needs it to send your text for correction. For OpenRouter you always grant it here. If you remove it later, Voran asks again.
 4. **Choose languages.** Set **Language you write in** (required, no default) and **Language for explanations** (default: English). Until the text language is set, Voran shows **No text language set.** with a button to open the options.
 
 Changes save automatically. The page only shows a message when something goes wrong.
@@ -72,7 +72,7 @@ If nothing needs fixing, you see a green checkmark over the text instead and not
 
 ## Privacy
 
-Your selected text goes only to the provider you chose (OpenAI requests use `store: false`, so OpenAI does not keep them). Each provider has its own key, and Voran won't send a key to the wrong provider. Keys are stored unencrypted in `chrome.storage.local`.
+Your selected text goes only to the provider you chose (OpenAI requests use `store: false`, so OpenAI does not keep them; OpenRouter requests use `data_collection: "deny"`, so OpenRouter only routes them to providers that neither store nor train on them). Each provider has its own key, and Voran won't send a key to the wrong provider. Keys are stored unencrypted in `chrome.storage.local`.
 
 ## Development
 

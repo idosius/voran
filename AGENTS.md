@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Voran: Chrome + Firefox extension (Manifest V3, TypeScript, no framework, one source). Select text, right-click **Fix text with Voran**, Claude or OpenAI (chosen in options, models in `MODELS`, `constants.ts`) returns a correction shown as an inline word diff; apply (button/Enter) replaces the selection, Cancel/Esc/click outside discards. Usage and known limitations: [README.md](README.md). Browser check (`verify` skill) and manual checklist: [TESTING.md](TESTING.md). Design decisions not evident from the code (message flow, API key, providers, tools, cache, modal, replace, options): [ARCHITECTURE.md](ARCHITECTURE.md).
+Voran: Chrome + Firefox extension (Manifest V3, TypeScript, no framework, one source). Select text, right-click **Fix text with Voran**, Claude, OpenAI or OpenRouter (chosen in options, models in `MODELS`, `constants.ts`) returns a correction shown as an inline word diff; apply (button/Enter) replaces the selection, Cancel/Esc/click outside discards. Usage and known limitations: [README.md](README.md). Browser check (`verify` skill) and manual checklist: [TESTING.md](TESTING.md). Design decisions not evident from the code (message flow, API key, providers, tools, cache, modal, replace, options): [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Commands
 

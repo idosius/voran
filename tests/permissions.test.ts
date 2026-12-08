@@ -80,3 +80,14 @@ describe('openAI access', () => {
     );
   });
 });
+
+describe('openRouter access', () => {
+  it('checks and requests the OpenRouter origin', async () => {
+    const { api, contains, request } = fakePermissions(true);
+    await hasApiAccess(api, 'openrouter');
+    await requestApiAccess(api, 'openrouter');
+
+    expect(contains).toHaveBeenCalledWith({ origins: ['https://openrouter.ai/api/*'] });
+    expect(request).toHaveBeenCalledWith({ origins: ['https://openrouter.ai/api/*'] });
+  });
+});

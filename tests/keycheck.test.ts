@@ -51,6 +51,49 @@ describe(checkApiKey, () => {
     expect(init?.headers).toMatchObject({ authorization: 'Bearer sk-proj-2' });
   });
 
+  it('fetches the OpenRouter key details with a bearer key', async () => {
+    const fetchMock = answering(200);
+
+    await expect(checkApiKey('openrouter', 'sk-or-v1-3', fetchMock)).resolves.toStrictEqual({
+      ok: true,
+      message: 'Your OpenRouter key works.',
+    });
+
+    const { url, init } = sent(fetchMock);
+
+    expect(url).toBe('https://openrouter.ai/api/v1/key');
+    expect(init?.headers).toMatchObject({ authorization: 'Bearer sk-or-v1-3' });
+  });
+
+  it('refuses an OpenRouter key for OpenAI without sending it', async () => {
+    const fetchMock = answering(200);
+
+    await expect(checkApiKey('openai', 'sk-or-v1-3', fetchMock)).resolves.toStrictEqual({
+      ok: false,
+      message:
+        'This is an OpenRouter key. Choose OpenRouter as the AI service, or paste an OpenAI key.',
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('explains a 402 from OpenRouter as no credit', async () => {
+    await expect(checkApiKey('openrouter', 'sk-or-v1-3', answering(402))).resolves.toStrictEqual({
+      ok: false,
+      message:
+        'This key works, but your OpenRouter account has no credit left. Check your billing.',
+    });
+  });
+
+  it.each([403, 404])('blames the key, not the model, for an OpenRouter %i', async (status) => {
+    await expect(checkApiKey('openrouter', 'sk-or-v1-3', answering(status))).resolves.toStrictEqual(
+      {
+        ok: false,
+        message:
+          'OpenRouter did not accept this key. Check that it is enabled in your OpenRouter account.',
+      },
+    );
+  });
+
   it('asks for a key when there is none', async () => {
     const fetchMock = answering(200);
 
