@@ -29,6 +29,7 @@ Setup: `mise install`, then `npm ci` (versions: `mise.toml`, `engines`/`devEngin
 
 ## Boundaries (never without an explicit request)
 
+- Production and shared resources are off-limits: the live store listings (Chrome Web Store, AMO), the release pipeline, GitHub repository settings and secrets, and the live provider APIs (Anthropic, OpenAI, OpenRouter). Work stays in this checkout, with mocked `fetch` in unit tests and an API proxy in the e2e run.
 - No publishing: never upload to the Chrome Web Store or addons.mozilla.org, never create tags or GitHub releases.
 - Releases: `.github/workflows/release.yml` tags, signs on AMO (unlisted) and publishes when a push to `main` carries a version with no `v<version>` tag yet. The version lives only in `package.json` (`build.mjs` injects it into the manifests); never bump it (`npm version`) unless asked to prepare a release.
 - No changes to GitHub settings, secrets or branch protection.
