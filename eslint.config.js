@@ -47,7 +47,9 @@ const ZOD_VALIDATION = [
 export default tseslint.config(
   // The eval/ directory holds a Node script that runs the model eval against the real API, and
   // .claude/ holds the browser verification script: neither is extension code.
-  { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'eval/*.mjs', '.claude/**'] },
+  {
+    ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'eval/*.mjs', '.claude/**', '.cache/**'],
+  },
   { linterOptions: { reportUnusedDisableDirectives: 'error', reportUnusedInlineConfigs: 'error' } },
   js.configs.all,
   tseslint.configs.all,
@@ -55,7 +57,7 @@ export default tseslint.config(
   {
     languageOptions: {
       parserOptions: {
-        projectService: { allowDefaultProject: ['*.mjs', '*.js', 'vitest.config.ts'] },
+        projectService: { allowDefaultProject: ['*.mjs', '*.js', '.*.js', 'vitest.config.ts'] },
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -175,8 +177,8 @@ export default tseslint.config(
   },
   {
     // Keeps every test running: no .only, .skip, x/f prefixes or .todo placeholders, also in the
-    // shared test helpers and setup.
-    files: ['tests/**/*.ts'],
+    // shared test helpers and setup, and in the e2e smoke test.
+    files: ['tests/**/*.ts', 'e2e/**/*.ts'],
     plugins: { vitest },
     rules: {
       'vitest/no-focused-tests': 'error',
@@ -185,7 +187,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['tests/**/*.test.ts'],
+    files: ['tests/**/*.test.ts', 'e2e/**/*.e2e.ts'],
     ...vitest.configs.all,
     rules: {
       ...vitest.configs.all.rules,

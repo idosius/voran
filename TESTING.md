@@ -12,6 +12,27 @@ Run `npm run check` (typecheck, lint, format check and tests with coverage) befo
 
 The `verify` skill (`.claude/skills/verify/`) builds the extension, loads it into headless Chromium with Playwright and drives a correction end to end against a mocked API: options page, diff dialog, apply, cache and error paths. It runs in Chromium only.
 
+## Smoke test (CI)
+
+`e2e/` loads the release build (`npm run build:release`) into Chrome for Testing with Puppeteer and drives one correction end to end: the options page opens by itself on install, settings typed on the options page are saved, a correction is applied with Enter, Escape keeps the text and a repeat comes from the cache, and neither the pages nor the background service worker log a CSP or `eval` error. CI runs it for every pull request, so Dependabot bumps that break the extension at runtime fail there; `release.yml` runs it again before signing.
+
+- The release build closes the dialog's shadow root, so the test checks outcomes (the textarea, the API requests, storage) and drives the dialog with the keyboard instead of reading it.
+- The API is never reached: an HTTP proxy (`e2e/mockapi.ts`) sends `api.anthropic.com` to a local mock with a self-signed certificate that Chrome is told to accept, and refuses every other HTTPS host. It also serves the test page.
+- The context menu can't be clicked, so the test sends `voran:start` to the tab from the options page, as `background.ts` does.
+- The test page is queried with CSS selectors, not Puppeteer's `::-p-aria(...)`: an ARIA query turns on Chrome's accessibility tree for the page, and corrections there then started about 60 s late.
+
+Run it locally:
+
+```sh
+npm run build:release
+npm run browsers:e2e                 # once: Chrome for Testing into .cache/puppeteer
+npm run test:e2e
+```
+
+On failure, screenshots and console errors go to `e2e-results/`. In the Claude Code sandbox Chrome can't start: run these yourself.
+
+Chrome only: Firefox 161 treats extension pages as privileged, and neither WebDriver BiDi (Puppeteer) nor geckodriver (Selenium) may navigate to them or run scripts there, so a test cannot seed settings or start a correction. Firefox is covered by `npm run lint:firefox` and the manual checklist.
+
 ## Manual checklist
 
 Run this in Chrome and Firefox before a release, and for any change to the dialog, replacement, options or permissions.
@@ -42,5 +63,5 @@ Make an HTML file with a `<textarea>`, an `<input>`, a `<div contenteditable>` a
 - [ ] Reduced motion (system setting): the pending spinner turns slowly instead of stopping.
 - [ ] Options: typing an API key does not make the browser offer to save a password.
 - [ ] Fresh install: the options page opens by itself.
-- [ ] Release build (`npm run build:release`): same checks pass, by hand (the dialog's shadow root is closed, so Playwright and the `verify` skill cannot reach it); in DevTools, `document.querySelector('voran-root').shadowRoot` is `null`; `dist/` has no `.map` files.
+- [ ] Release build (`npm run build:release`): same checks pass, by hand (the dialog's shadow root is closed, so Playwright and the `verify` skill cannot reach it; the smoke test covers only the basic flow); in DevTools, `document.querySelector('voran-root').shadowRoot` is `null`; `dist/` has no `.map` files.
 - [ ] API access: revoke "Access your data for api.anthropic.com" in `about:addons` > Voran > Permissions (Firefox). Voran shows an error with an **Open options** button; an already-open options page shows **Allow access to api.anthropic.com** without reloading. Dismissing the prompt shows "Permission was not given."; granting hides the button and corrections work again. Cached text and text without letters still give their normal result while access is revoked.

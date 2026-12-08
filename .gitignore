@@ -20,3 +20,9 @@ yarn-error.log*
 !.env.example
 *.pem
 *.key
+
+# Browsers for the e2e smoke test (.puppeteerrc.js) and its failure screenshots
+/.cache
+/e2e-results
+# Vitest cache of the e2e config (its root is e2e/)
+/e2e/node_modules

@@ -14,11 +14,13 @@
     "watch": "node build.mjs --watch",
     "lint:firefox": "web-ext lint --self-hosted --source-dir dist/firefox",
     "start:firefox": "web-ext run --source-dir dist/firefox --url about:debugging#/runtime/this-firefox",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p e2e/tsconfig.json",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run --coverage",
+    "test:e2e": "vitest run -c e2e/vitest.config.ts",
+    "browsers:e2e": "puppeteer browsers install chrome",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run test"
   },
   "lint-staged": {
@@ -50,6 +52,7 @@
     "eslint-plugin-unicorn": "80.0.0",
     "happy-dom": "21.0.4",
     "prettier": "3.10.1",
+    "puppeteer": "26.0.0",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
     "vitest": "5.1.2",
