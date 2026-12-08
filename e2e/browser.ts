@@ -104,13 +104,7 @@ export async function launchVoran(mock: MockApi): Promise<Voran> {
     acceptInsecureCerts: true,
     // In CI, Chrome's own output goes to the job log, so a crash at startup says why.
     dumpio: IN_CI,
-    args: [
-      `--proxy-server=127.0.0.1:${String(mock.port)}`,
-      '--ignore-certificate-errors',
-      // Ubuntu 24.04 runners forbid the unprivileged user namespaces Chrome's sandbox needs. The
-      // browser here loads only the local test page and the mock, so CI runs it without one.
-      ...(IN_CI ? ['--no-sandbox'] : []),
-    ],
+    args: [`--proxy-server=127.0.0.1:${String(mock.port)}`, '--ignore-certificate-errors'],
   });
   try {
     return await openPages(browser, mock);
