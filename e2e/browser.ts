@@ -1,9 +1,16 @@
 import path from 'node:path';
-import puppeteer, { type Browser, type Page } from 'puppeteer';
+import process from 'node:process';
+import puppeteer, { type Browser, type Page, TargetType, type WebWorker } from 'puppeteer';
 import type { MockApi } from './mockapi';
 
 // Chrome only: Firefox 161 lets no WebDriver (BiDi or geckodriver) script extension pages.
 const EXTENSION = path.resolve(import.meta.dirname, '..', 'dist', 'chrome');
+
+const IN_CI = process.env['CI'] === 'true';
+
+// How long to keep resending the start message while the content script loads, and how often.
+const START_TIMEOUT_MS = 10_000;
+const START_RETRY_MS = 200;
 
 /**
 The extension's release build loaded into a fresh browser profile, with the options page and the test page open.
@@ -13,12 +20,12 @@ export interface Voran {
   options: Page;
   page: Page;
   /**
-  Console errors and uncaught exceptions of both pages.
+  Console errors and uncaught exceptions of both pages and the background service worker.
   */
   errors: string[];
 }
 
-function collectErrors(page: Page, label: string, errors: string[]): void {
+function collectPageErrors(page: Page, label: string, errors: string[]): void {
   page.on('console', (message) => {
     if (message.type() === 'error') {
       errors.push(`[${label}] ${message.text()}`);
@@ -27,6 +34,62 @@ function collectErrors(page: Page, label: string, errors: string[]): void {
   page.on('pageerror', (error) => {
     errors.push(`[${label}] ${String(error)}`);
   });
+}
+
+// The service worker validates replies with Zod and makes the API request: CSP or eval failures there
+// show up as console errors, browser log entries (CSP violations) or uncaught exceptions.
+async function collectWorkerErrors(worker: WebWorker, errors: string[]): Promise<void> {
+  worker.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(`[worker] ${message.text()}`);
+    }
+  });
+  worker.client.on('Runtime.exceptionThrown', ({ exceptionDetails }) => {
+    errors.push(`[worker] ${exceptionDetails.exception?.description ?? exceptionDetails.text}`);
+  });
+  worker.client.on('Log.entryAdded', ({ entry }) => {
+    if (entry.level === 'error') {
+      errors.push(`[worker] ${entry.text}`);
+    }
+  });
+  await worker.client.send('Log.enable');
+}
+
+async function openPages(browser: Browser, mock: MockApi): Promise<Voran> {
+  const { id } = await browser.installExtension(EXTENSION);
+  const origin = `chrome-extension://${id}`;
+  const errors: string[] = [];
+
+  const workerTarget = await browser.waitForTarget(
+    (candidate) =>
+      candidate.type() === TargetType.SERVICE_WORKER && candidate.url().startsWith(origin),
+  );
+  const worker = await workerTarget.worker();
+  if (worker !== null) {
+    await collectWorkerErrors(worker, errors);
+  }
+
+  // A fresh install opens the options page by itself (background.ts).
+  const optionsTarget = await browser.waitForTarget((candidate) =>
+    candidate.url().startsWith(`${origin}/options.html`),
+  );
+  const options = await optionsTarget.page();
+  if (options === null) {
+    throw new Error('The options page opened, but Chrome gave no page for it.');
+  }
+  collectPageErrors(options, 'options', errors);
+  // Fields stay disabled until the stored settings load.
+  await options.waitForSelector('::-p-aria(Use AI from):enabled');
+
+  // Close the blank start tab, so the options page and the test page are the only tabs.
+  const pages = await browser.pages();
+  const blank = pages.filter((page) => page.url() === 'about:blank');
+  await Promise.all(blank.map(async (page) => page.close()));
+
+  const page = await browser.newPage();
+  collectPageErrors(page, 'page', errors);
+  await page.goto(mock.pageUrl);
+  return { browser, options, page, errors };
 }
 
 /**
@@ -39,50 +102,76 @@ export async function launchVoran(mock: MockApi): Promise<Voran> {
     pipe: true,
     enableExtensions: true,
     acceptInsecureCerts: true,
-    args: [`--proxy-server=127.0.0.1:${String(mock.port)}`, '--ignore-certificate-errors'],
+    // In CI, Chrome's own output goes to the job log, so a crash at startup says why.
+    dumpio: IN_CI,
+    args: [
+      `--proxy-server=127.0.0.1:${String(mock.port)}`,
+      '--ignore-certificate-errors',
+      // Ubuntu 24.04 runners forbid the unprivileged user namespaces Chrome's sandbox needs. The
+      // browser here loads only the local test page and the mock, so CI runs it without one.
+      ...(IN_CI ? ['--no-sandbox'] : []),
+    ],
   });
-  const { id } = await browser.installExtension(EXTENSION);
-  const origin = `chrome-extension://${id}`;
-  const errors: string[] = [];
-  // A fresh install opens the options page by itself (background.ts).
-  const target = await browser.waitForTarget((candidate) =>
-    candidate.url().startsWith(`${origin}/options.html`),
-  );
-  const options = await target.page();
-  if (options === null) {
-    throw new Error('The options page opened, but Chrome gave no page for it.');
+  try {
+    return await openPages(browser, mock);
+  } catch (error) {
+    await browser.close();
+    throw error;
   }
-  collectErrors(options, 'options', errors);
-  // Fields stay disabled until the stored settings load.
-  await options.waitForSelector('#provider:enabled');
-  const page = await browser.newPage();
-  collectErrors(page, 'page', errors);
-  await page.goto(mock.pageUrl);
-  return { browser, options, page, errors };
 }
 
 /**
 Selects all text in the test page's textarea and starts a correction the way the context menu does:
-a `voran:start` message to the tab. Sent from the options page, which has `chrome.tabs`; tabs without the content script (the options page itself) do not answer.
+a `voran:start` message to the test page's tab, sent from the options page (which has
+`chrome.tabs`). Retried while the content script has not loaded yet; any other failure is thrown.
 */
 export async function startCorrection(voran: Voran): Promise<void> {
-  const selectionText = await voran.page.$eval('textarea', (textarea) => {
+  const selectionText = await voran.page.$eval('::-p-aria(Text)', (textarea) => {
+    if (!(textarea instanceof HTMLTextAreaElement)) {
+      throw new TypeError('The test page has no textarea named "Text".');
+    }
     textarea.focus();
     textarea.select();
     return textarea.value;
   });
-  await voran.options.evaluate(async (text) => {
-    const message = { type: 'voran:start', selectionText: text };
-    const tabs = await chrome.tabs.query({});
-    // Settled, not all: tabs without the content script reject ("no receiving end").
-    await Promise.allSettled(
-      tabs.map(async (tab): Promise<unknown> => {
-        return tab.id === undefined
-          ? undefined
-          : chrome.tabs.sendMessage<typeof message, unknown>(tab.id, message, { frameId: 0 });
-      }),
-    );
-  }, selectionText);
+  await voran.options.evaluate(
+    async (text, timeout, retry) => {
+      const message = { type: 'voran:start', selectionText: text };
+      const current = await chrome.tabs.getCurrent();
+      const tabs = await chrome.tabs.query({});
+      const others = tabs.filter((tab) => tab.id !== current?.id);
+      const tabId = others[0]?.id;
+      if (tabId === undefined || others.length !== 1) {
+        throw new Error(
+          `Expected one tab besides the options page, found ${String(others.length)}.`,
+        );
+      }
+      const target: number = tabId;
+      const deadline = Date.now() + timeout;
+      async function send(): Promise<void> {
+        try {
+          await chrome.tabs.sendMessage(target, message, { frameId: 0 });
+        } catch (error) {
+          const notLoaded = String(error).includes('Receiving end does not exist');
+          // The content script answers nothing, which some Chrome versions report as a closed port.
+          if (!notLoaded && String(error).includes('message port closed')) {
+            return;
+          }
+          if (!notLoaded || Date.now() > deadline) {
+            throw error;
+          }
+          await new Promise((resolve) => {
+            setTimeout(resolve, retry);
+          });
+          await send();
+        }
+      }
+      await send();
+    },
+    selectionText,
+    START_TIMEOUT_MS,
+    START_RETRY_MS,
+  );
   await voran.page.bringToFront();
 }
 
@@ -109,5 +198,7 @@ export async function dialogClosed(voran: Voran): Promise<void> {
 The textarea's current text.
 */
 export async function textareaValue(voran: Voran): Promise<string> {
-  return voran.page.$eval('textarea', (textarea) => textarea.value);
+  return voran.page.$eval('::-p-aria(Text)', (textarea) =>
+    textarea instanceof HTMLTextAreaElement ? textarea.value : '',
+  );
 }

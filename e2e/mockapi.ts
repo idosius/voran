@@ -18,6 +18,7 @@ import path from 'node:path';
 // the smoke test never reaches a real API and never spends money.
 const API_HOST = 'api.anthropic.com';
 const HTTPS_PORT = 443;
+const MESSAGES_PATH = '/v1/messages';
 const HTTP_OK = 200;
 const HTTP_NO_CONTENT = 204;
 const HTTP_NOT_FOUND = 404;
@@ -129,6 +130,12 @@ export async function startMockApi(): Promise<MockApi> {
     };
     if (request.method === 'OPTIONS') {
       response.writeHead(HTTP_NO_CONTENT, cors).end();
+      return;
+    }
+    // Queued replies answer corrections only, so a request to another endpoint (such as the key
+    // check's GET /v1/models) neither uses one up nor counts as a correction.
+    if (request.method !== 'POST' || request.url !== MESSAGES_PATH) {
+      response.writeHead(HTTP_NOT_FOUND, cors).end();
       return;
     }
     void readBody(request)

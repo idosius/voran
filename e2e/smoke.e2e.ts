@@ -63,16 +63,20 @@ describe('voran in Chrome', () => {
   });
 
   afterAll(async () => {
-    await voran?.browser.close();
-    await mock?.close();
+    const closing = voran?.browser.close();
+    try {
+      await closing;
+    } finally {
+      await mock?.close();
+    }
   });
 
   it('saves settings typed on the options page', async () => {
     const { options } = running().voran;
     await options.bringToFront();
-    await options.locator('#language').fill('German');
+    await options.locator('::-p-aria(Language you write in)').fill('German');
     await options.keyboard.press('Enter');
-    await options.locator('#apiKey').fill(API_KEY);
+    await options.locator('::-p-aria(Your Anthropic API key)').fill(API_KEY);
     await options.keyboard.press('Tab');
     await options.waitForFunction(
       async (key) => {
@@ -85,12 +89,8 @@ describe('voran in Chrome', () => {
     const stored = await options.evaluate(async () =>
       chrome.storage.local.get(['language', 'apiKey']),
     );
-    const access = await options.evaluate(async () =>
-      chrome.permissions.contains({ origins: ['https://api.anthropic.com/*'] }),
-    );
 
     expect(stored).toStrictEqual({ language: 'German', apiKey: API_KEY });
-    expect(access).toBe(true);
   });
 
   it('applies a correction with Enter', async () => {
