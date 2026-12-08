@@ -335,6 +335,39 @@ describe(fixText, () => {
     ).rejects.toThrow(IMPLAUSIBLE_MESSAGE);
   });
 
+  it('keeps many small additions within 40% of a long input', async () => {
+    const words = Array.from({ length: 50 }, () => 'wrd');
+    // 50 words of 3 letters, 199 characters; each correction adds one letter: 50 in total (25%).
+    const segments = words.flatMap((word, index) => {
+      return [
+        ...(index === 0 ? [] : [{ text: ' ' }]),
+        { original: word, fixed: 'word', reason: 'spelling' },
+      ];
+    });
+    const result = await fix(
+      words.join(' '),
+      'k',
+      fetchReturning(jsonResponse(toolUse({ segments }))),
+    );
+
+    expect(result.fixed).toBe(Array.from({ length: 50 }, () => 'word').join(' '));
+  });
+
+  it('rejects additions beyond 40% of a long input', async () => {
+    const words = Array.from({ length: 50 }, () => 'wrd');
+    // Each correction adds two letters: 100 in total (50%).
+    const segments = words.flatMap((word, index) => {
+      return [
+        ...(index === 0 ? [] : [{ text: ' ' }]),
+        { original: word, fixed: 'wordy', reason: 'spelling' },
+      ];
+    });
+
+    await expect(
+      fix(words.join(' '), 'k', fetchReturning(jsonResponse(toolUse({ segments })))),
+    ).rejects.toThrow(IMPLAUSIBLE_MESSAGE);
+  });
+
   it('rejects a passage split over many small insertions', async () => {
     const words = 'a b c d e f g h i j'.split(' ');
     const segments = words.flatMap((word, index) => {
