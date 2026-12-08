@@ -4,7 +4,8 @@ name: Release
 # v<version> tag yet: builds, signs the Firefox add-on (AMO unlisted channel), then creates the tag
 # and the GitHub release with all files attached. To release, run `npm version patch|minor|major`
 # in a pull request. If a run fails after the upload to AMO (for example while waiting for approval),
-# re-run it: signing picks up the version AMO already has instead of uploading it again.
+# re-run it: signing picks up the version AMO already has instead of uploading it again. A new push
+# that keeps a version an earlier commit uploaded fails with an error that says to bump the version.
 
 on:
   push:
@@ -73,8 +74,10 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-      # amo-signed.mjs exits 3 when AMO has no such version yet; otherwise it waits for the version an
-      # earlier run uploaded and downloads it, since web-ext sign cannot upload a version twice.
+      # amo-signed.mjs exits 64 when AMO has no such version yet; otherwise it waits for the version
+      # an earlier run uploaded and downloads it, since web-ext sign cannot upload a version twice.
+      # It exits 65 when an earlier commit uploaded this version (say, a cancelled run): the run fails
+      # with an error and a job summary that say to bump the version.
       - name: Sign Firefox add-on (AMO unlisted)
         env:
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
@@ -83,7 +86,7 @@ jobs:
           xpi_path="artifacts/voran-firefox-$VERSION.xpi"
           status=0
           node scripts/amo-signed.mjs dist/firefox "$xpi_path" 1800 || status=$?
-          if [ "$status" = 3 ]; then
+          if [ "$status" = 64 ]; then
             npx web-ext sign --channel unlisted --source-dir dist/firefox --artifacts-dir signed \
               --upload-source-code "artifacts/voran-source-$VERSION.zip" \
               --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" \
@@ -91,6 +94,11 @@ jobs:
             xpi=$(find signed -name '*.xpi' -print -quit)
             test -n "$xpi"
             mv "$xpi" "$xpi_path"
+          elif [ "$status" = 65 ]; then
+            message="AMO already has version $VERSION from an earlier commit, so this commit cannot be released. Bump the version (npm version patch) in a pull request."
+            echo "::error title=Version already on AMO::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           elif [ "$status" != 0 ]; then
             exit "$status"
           fi
