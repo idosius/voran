@@ -1,11 +1,24 @@
 import { chromium } from 'playwright';
-import { mkdtempSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-const EXT = path.resolve(process.argv[2] ?? 'dist/chrome');
+const BUILD = path.resolve(process.argv[2] ?? 'dist/chrome');
 const OUT = path.resolve(process.argv[3] ?? '.');
 const log = (...a) => console.log('»', ...a);
+
+// Load a copy whose optional host permissions (openrouter.ai) are required ones: Chrome grants
+// those on load, while chrome.permissions.request needs a click on a prompt Playwright can't reach.
+// VORAN_NO_PERM_PATCH=1 loads the build as is, to see the ungranted openrouter.ai path.
+const patchPermissions = process.env.VORAN_NO_PERM_PATCH !== '1';
+const EXT = patchPermissions ? mkdtempSync(path.join(tmpdir(), 'voran-ext-')) : BUILD;
+if (patchPermissions) {
+  cpSync(BUILD, EXT, { recursive: true });
+  const manifest = JSON.parse(readFileSync(`${EXT}/manifest.json`, 'utf8'));
+  (manifest.host_permissions ??= []).push(...(manifest.optional_host_permissions ?? []));
+  delete manifest.optional_host_permissions;
+  writeFileSync(`${EXT}/manifest.json`, JSON.stringify(manifest));
+}
 
 const userDir = mkdtempSync(path.join(tmpdir(), 'voran-'));
 const ctx = await chromium.launchPersistentContext(userDir, {
@@ -235,9 +248,10 @@ await page.keyboard.press('Escape');
 // ---- 8. Probe: background answers voran:fix with garbage -> content shows the reload error.
 await sw.evaluate(() => chrome.storage.local.set({ language: 'German' }));
 await sw.evaluate(() => {
-  chrome.runtime.onMessage.addListener((msg, _s, sendResponse) => {
+  globalThis.fakeFix = (msg, _s, sendResponse) => {
     if (msg?.type === 'voran:fix') sendResponse({ bogus: true });
-  });
+  };
+  chrome.runtime.onMessage.addListener(globalThis.fakeFix);
 });
 await page.locator('#t').fill('Ganz anderer Text.');
 await page.locator('#t').selectText();
@@ -247,6 +261,97 @@ log('garbage FixResponse ->', JSON.stringify(await dialog.innerText()));
 await page.screenshot({ path: `${OUT}/8-garbage-response.png` });
 await page.keyboard.press('Escape');
 
+// ---- 9. Other providers: OpenAI (Responses API) and OpenRouter (chat completions), each mocked
+// in its own reply shape.
+const segments = (text, wrong, right) => {
+  const at = text.indexOf(wrong);
+  if (at === -1) throw new Error(`"${wrong}" not in "${text}"`);
+  return {
+    segments: [
+      { text: text.slice(0, at) },
+      { original: wrong, fixed: right, reason: 'Grammar' },
+      { text: text.slice(at + wrong.length) },
+    ],
+  };
+};
+const providerMocks = {
+  openai: {
+    url: 'https://api.openai.com/**',
+    key: 'sk-proj-test',
+    reply: (args) => ({
+      status: 'completed',
+      output: [
+        { type: 'function_call', name: 'submit_correction', arguments: JSON.stringify(args) },
+      ],
+    }),
+  },
+  openrouter: {
+    url: 'https://openrouter.ai/**',
+    key: 'sk-or-v1-test',
+    reply: (args) => ({
+      choices: [
+        {
+          finish_reason: 'tool_calls',
+          message: {
+            tool_calls: [
+              {
+                type: 'function',
+                function: { name: 'submit_correction', arguments: JSON.stringify(args) },
+              },
+            ],
+          },
+        },
+      ],
+    }),
+  },
+};
+// Drop step 8's fake listener. (chrome.runtime.reload() would too, but Playwright never sees
+// the restarted service worker.) It is gone already if Chrome stopped the idle worker.
+await sw.evaluate(() => {
+  if (globalThis.fakeFix) chrome.runtime.onMessage.removeListener(globalThis.fakeFix);
+});
+for (const [provider, mock] of Object.entries(providerMocks)) {
+  const calls = [];
+  let next;
+  await ctx.route(mock.url, async (route) => {
+    const body = route.request().postDataJSON();
+    calls.push({
+      url: route.request().url(),
+      model: body?.model,
+      tools: body?.tools?.map((t) => t.name ?? t.function?.name),
+    });
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(next),
+    });
+  });
+  await sw.evaluate(
+    ([p, k, storageKey]) =>
+      chrome.storage.local.set({ provider: p, [storageKey]: k, language: 'German' }),
+    [provider, mock.key, provider === 'openai' ? 'apiKeyOpenai' : 'apiKeyOpenrouter'],
+  );
+  const text = `Wir ist im ${provider} Garten.`;
+  next = mock.reply(segments(text, 'ist', 'sind'));
+  const anthropicBefore = apiCalls.length;
+  await page.locator('#t').fill(text);
+  await page.locator('#t').selectText();
+  await start({ type: 'voran:start', selectionText: text });
+  await dialog.waitFor({ timeout: 5000 });
+  log(
+    `${provider}: dialog`,
+    JSON.stringify(await dialog.innerText()),
+    '| requests',
+    JSON.stringify(calls),
+    '| anthropic requests +',
+    apiCalls.length - anthropicBefore,
+  );
+  await page.screenshot({ path: `${OUT}/9-${provider}.png` });
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  log(`${provider}: textarea after Enter`, JSON.stringify(await page.locator('#t').inputValue()));
+}
+
 console.log('\n--- console lines ---');
 for (const l of consoleLines) console.log(l);
 console.log(
@@ -254,3 +359,5 @@ console.log(
   consoleLines.filter((l) => /content security|unsafe-eval|EvalError/i.test(l)).length,
 );
 await ctx.close();
+rmSync(userDir, { recursive: true, force: true });
+if (patchPermissions) rmSync(EXT, { recursive: true, force: true });

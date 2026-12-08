@@ -6,3 +6,4 @@ package-lock.json
 LICENSE.md
 .cache
 e2e-results
+.claude
