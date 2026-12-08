@@ -47,6 +47,9 @@ jobs:
         with:
           path: .cache/puppeteer
           key: puppeteer-${{ hashFiles('package-lock.json') }}
+      # Ubuntu 24.04 restricts unprivileged user namespaces (AppArmor), so Chrome's sandbox cannot
+      # start and Chrome exits at launch ("Target closed"). Lift the restriction instead of --no-sandbox.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm run browsers:e2e
       - run: npm run build:release
       - run: npm run test:e2e
