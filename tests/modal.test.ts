@@ -135,7 +135,6 @@ describe('modal', () => {
         box.mockReturnValue(new DOMRect(100, 300, 50, 20));
         await user.hover(change);
 
-        // The test DOM reports a zero-size tooltip: 6px above the correction's top.
         expect(tooltip).toHaveStyle({ top: '294px' });
         expect(tooltip).toHaveAttribute('data-side', 'above');
 
@@ -315,7 +314,6 @@ describe('modal', () => {
         modal.showResult('a', 'b', SEGMENTS);
         const heading = within(shadowRoot()).getByRole('heading', { name: 'Voran' });
         await user.click(heading);
-        // The user-event library cannot start an IME composition, so send the event the browser would.
         heading.dispatchEvent(
           new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }),
         );
@@ -343,7 +341,6 @@ describe('modal', () => {
         const user = userEvent.setup();
         const modal = createModal(document);
         modal.showResult('a', 'b', []);
-        // Press without release focuses the button without clicking it.
         await user.pointer({
           keys: '[MouseLeft>]',
           target: within(shadowRoot()).getByRole('button', { name: 'Cancel' }),
@@ -395,7 +392,6 @@ describe('modal', () => {
       await expect(modal.closed).resolves.toBe('cancel');
       expect(hosts()).toHaveLength(0);
 
-      // A leftover listener would swallow the page's own Escape handling.
       const pageHandler = vi.fn<() => void>();
       document.addEventListener('keydown', pageHandler);
       await user.keyboard('{Escape}');
@@ -413,13 +409,11 @@ describe('modal', () => {
       expect(dialog).toHaveAttribute('open');
       expect(dialog).toHaveAttribute('closedby', 'any');
 
-      // Enter on the focused primary button clicks it.
       await user.keyboard('{Enter}');
 
       await expect(modal.closed).resolves.toBe('apply');
     });
 
-    // The test DOM gives the dialog an empty box at (0, 0), so (50, 50) is outside it.
     const OUTSIDE = { clientX: 50, clientY: 50 };
 
     it('cancels on a press and release outside the dialog, without closedby support', async () => {
@@ -429,7 +423,6 @@ describe('modal', () => {
       const dialog = within(shadowRoot()).getByRole('dialog');
       await user.click(within(dialog).getByRole('heading', { name: 'Voran' }));
       await user.click(dialog);
-      // Pressed outside but released inside, e.g. a text selection dragged out: not a click outside.
       await user.pointer([
         { keys: '[MouseLeft>]', target: dialog, coords: OUTSIDE },
         { keys: '[/MouseLeft]', target: within(dialog).getByRole('heading', { name: 'Voran' }) },
@@ -528,7 +521,6 @@ describe('modal', () => {
     it('covers the text when given an anchor', () => {
       const dismiss = showPending(document, { top: 300, left: 100, width: 200, height: 20 });
 
-      // The test DOM reports a zero-size pill: centred on the anchor's centre (200, 310).
       expect(within(shadowRoot()).getByText('Checking…')).toHaveStyle({
         left: '200px',
         top: '310px',

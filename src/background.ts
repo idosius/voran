@@ -9,7 +9,6 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
     title: 'Fix text with Voran',
     contexts: ['selection'],
   });
-  // First run: the options page asks for the API key and, if missing, API access.
   if (reason === 'install') {
     void chrome.runtime.openOptionsPage();
   }
@@ -32,11 +31,9 @@ async function startCorrection(
   frameId: number,
   selectionText: string,
 ): Promise<void> {
-  try {
-    await sendStart(tabs, tabId, frameId, { type: 'voran:start', selectionText });
-  } catch {
-    // Restricted page (chrome://, Web Store, ...): the content script cannot run there.
-  }
+  await Promise.allSettled([
+    sendStart(tabs, tabId, frameId, { type: 'voran:start', selectionText }),
+  ]);
 }
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
@@ -46,8 +43,6 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   void startCorrection(tab.id, info.frameId ?? 0, info.selectionText ?? '');
 });
 
-// Session storage outlives the service worker, which Chrome stops when idle, and is cleared when the
-// browser closes.
 const fixCache = createFixCache(chrome.storage.session);
 
 const handleFix = createFixHandler({
@@ -56,7 +51,6 @@ const handleFix = createFixHandler({
   cache: fixCache,
 });
 
-// Returns the reply as a promise (Chrome 148, Firefox), or undefined for messages without a reply.
 function onMessage(raw: unknown): Promise<FixResponse> | undefined {
   const parsed = backgroundRequestSchema.safeParse(raw);
   if (!parsed.success) {
@@ -70,8 +64,6 @@ function onMessage(raw: unknown): Promise<FixResponse> | undefined {
   return handleFix(message.text);
 }
 
-// @types/chrome types this listener as returning void, but the browser sends a returned promise
-// as the reply (Chrome 148, Firefox). Declaring that contract here lets the listener return it.
 const onMessageEvent: chrome.events.Event<(message: unknown) => Promise<FixResponse> | undefined> =
   chrome.runtime.onMessage;
 onMessageEvent.addListener(onMessage);

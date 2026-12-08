@@ -16,7 +16,6 @@ const CORRECTED = 'Die Kinder spielen im Garten.';
 const API_KEY = 'sk-ant-e2e';
 const RESULTS = path.resolve(import.meta.dirname, '..', 'e2e-results');
 
-// A Messages API reply that corrects one word through the submit_correction tool.
 const CORRECTION_REPLY = {
   stop_reason: 'tool_use',
   content: [
@@ -55,7 +54,6 @@ describe('voran in Chrome', () => {
     if (voran === undefined || context.task.result?.state !== 'fail') {
       return;
     }
-    // Saved for the CI artifact: what the page showed and what the browser logged.
     await mkdir(RESULTS, { recursive: true });
     const base = path.join(RESULTS, context.task.name.replaceAll(/\W+/gu, '-'));
     await voran.page.screenshot({ path: `${base}.png` });

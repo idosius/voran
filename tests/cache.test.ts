@@ -111,9 +111,7 @@ describe(createFixCache, () => {
     }
     await run('a');
     await run('b');
-    // Using 'a' again makes it the most recent.
     await run('a');
-    // Adding 'c' evicts 'b'.
     await run('c');
     await run('a');
 

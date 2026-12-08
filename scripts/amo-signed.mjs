@@ -1,17 +1,3 @@
-// Picks up a Firefox release that AMO (addons.mozilla.org) already has. `web-ext sign` fails when the
-// version was uploaded before, for example by a release run that timed out waiting for approval, so
-// the release workflow runs this first: it waits for AMO to sign that version and downloads the file.
-//
-// Usage: node scripts/amo-signed.mjs <extension dir> <destination .xpi> <timeout seconds>
-// Reads the add-on id and version from the extension's manifest.json and the AMO API key from
-// AMO_JWT_ISSUER and AMO_JWT_SECRET.
-// Only a re-run (GITHUB_RUN_ATTEMPT above 1) picks up a version AMO already has: a re-run builds the
-// same commit, while a new push that keeps the version would ship an XPI built from older code.
-// Exit code: 0 when the signed file is downloaded, 64 when AMO has no such version (upload it with
-// `web-ext sign`), 65 when the version is from an earlier commit (AMO never takes a version number
-// twice, so only a version bump can release this commit), 1 when AMO rejected it, the wait timed out
-// or a request failed.
-
 import { createHmac, randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import process from 'node:process';
@@ -21,15 +7,12 @@ import { TextEncoder } from 'node:util';
 import * as z from '../src/zod.ts';
 
 const API = 'https://addons.mozilla.org/api/v5/';
-// Above the codes Node itself exits with (1 to 14), so a crash never reads as one of these.
 const NOT_UPLOADED = 64;
 const TAKEN = 65;
 const NOT_FOUND = 404;
 const POLL_MS = 30_000;
 const MS_PER_SECOND = 1000;
-// AMO accepts tokens that expire at most 5 minutes after they are issued.
 const TOKEN_SECONDS = 60;
-// Arguments start after the node binary and the script path.
 const ARGS = 2;
 const encoder = new TextEncoder();
 const BASE64URL = { alphabet: 'base64url', omitPadding: true };
@@ -72,7 +55,6 @@ async function amoFetch(url) {
   });
 }
 
-// The version entry, or undefined when the add-on or the version is not on AMO.
 async function findVersion(versionsUrl, version) {
   let url = versionsUrl;
   while (url !== null) {
@@ -94,8 +76,6 @@ async function findVersion(versionsUrl, version) {
   }
 }
 
-// Like findVersion, but null when the request fails before the deadline: a network error or an AMO
-// hiccup during the wait is retried.
 async function findVersionOrNull(versionsUrl, version, deadline) {
   try {
     return await findVersion(versionsUrl, version);

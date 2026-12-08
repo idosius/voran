@@ -7,12 +7,9 @@ const EFFORT = 'low';
 function openaiBody(request: CorrectionRequest): unknown {
   return {
     model: request.model,
-    // The system prompt and tools come first and stay the same per settings, so OpenAI's automatic
-    // prompt caching can reuse them across requests and the retry.
     instructions: request.system,
     input: request.text,
     max_output_tokens: request.maxTokens,
-    // As with Claude, a forced tool call would cut reasoning short; low effort keeps it quick.
     reasoning: { effort: EFFORT },
     tools: request.tools.map((tool) => {
       return {
@@ -20,14 +17,11 @@ function openaiBody(request: CorrectionRequest): unknown {
         name: tool.name,
         description: tool.description,
         parameters: tool.schema,
-        // Strict mode rejects the optional properties and anyOf of the segment schema.
         strict: false,
       };
     }),
     tool_choice: request.forceTool ? 'required' : 'auto',
-    // One call carries the whole text; a second, parallel call would be ignored.
     parallel_tool_calls: false,
-    // Nothing to continue later: do not keep the text on OpenAI's side.
     store: false,
   };
 }
@@ -56,9 +50,6 @@ const refusalSchema = z.object({
     .check(z.refine((parts) => parts.some((part) => refusalPartSchema.safeParse(part).success))),
 });
 
-/**
-Decodes tool-call arguments sent as a JSON string; undefined unless that works.
-*/
 export function parseArguments(value: unknown): unknown {
   const text = z.string().safeParse(value);
   if (!text.success) {
@@ -90,7 +81,6 @@ function readOpenai(raw: unknown): Reply {
     if (call.success) {
       const input = parseArguments(call.data.arguments);
       if (input === undefined) {
-        // Without strict mode the model can emit invalid JSON (e.g. a raw line break in a string).
         return { kind: 'malformed' };
       }
       calls.push({ name: call.data.name, input });
@@ -100,13 +90,9 @@ function readOpenai(raw: unknown): Reply {
   if (calls.length > 0) {
     return { kind: 'tool', calls };
   }
-  // Finished normally (not truncated, not refused) without calling either tool.
   return !refused && body.data.status === 'completed' ? { kind: 'plain' } : { kind: 'invalid' };
 }
 
-/**
-OpenAI Responses API.
-*/
 export const openaiAdapter: ProviderAdapter = {
   url: 'https://api.openai.com/v1/responses',
   model: MODELS.openai,

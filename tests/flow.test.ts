@@ -45,9 +45,6 @@ function dialog(): HTMLElement {
   return within(shadowRoot()).getByRole('dialog');
 }
 
-/**
-Deps whose fix request stays pending until `resolve` is called.
-*/
 function pendingDeps(): { deps: FlowDeps; resolve: (response: FixResponse) => void } {
   const { promise, resolve } = Promise.withResolvers<FixResponse>();
   return { deps: { requestFix: async () => promise, openOptions: (): void => undefined }, resolve };

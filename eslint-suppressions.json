@@ -1,0 +1,7 @@
+{
+  "eslint.config.js": {
+    "voran/no-comments": {
+      "count": 54
+    }
+  }
+}

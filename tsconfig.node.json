@@ -9,5 +9,5 @@
     "declaration": false,
     "skipLibCheck": true
   },
-  "include": ["build.mjs", "eslint.config.js", "vitest.config.ts"]
+  "include": ["build.mjs", "eslint.config.js", "eslint-rules", "vitest.config.ts"]
 }

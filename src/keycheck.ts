@@ -4,9 +4,6 @@ import { openaiAdapter } from './openai';
 import { openrouterAdapter } from './openrouter';
 import { PROVIDER_INFO, type ProviderId, keyOwner } from './providers';
 
-/**
-The outcome of `checkApiKey`, worded for the options page.
-*/
 export interface KeyCheck {
   readonly ok: boolean;
   readonly message: string;
@@ -24,8 +21,6 @@ const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVER_ERROR = 500;
-// API keys are printable ASCII. Anything else (zero-width spaces, curly quotes from a copied web
-// page) cannot be sent in a header and would make `fetch` fail like a network error.
 const KEY_CHARACTERS = /^[\u{21}-\u{7E}]+$/u;
 
 function failure(message: string): KeyCheck {
@@ -40,7 +35,6 @@ function messageForStatus(status: number, provider: ProviderId, adapter: Provide
     }
     case HTTP_FORBIDDEN:
     case HTTP_NOT_FOUND: {
-      // Only a check that fetched the model can tell that the key may not use it.
       return adapter.keyCheckCoversModel
         ? `This key cannot use ${adapter.model}. Check your ${company} account.`
         : `${company} did not accept this key. Check that it is enabled in your ${company} account.`;
@@ -56,11 +50,6 @@ function messageForStatus(status: number, provider: ProviderId, adapter: Provide
   }
 }
 
-/**
-Checks that `apiKey` works with `provider` with a free request: the model Voran uses (proves the key
-is valid, belongs to this provider and may use the model), or for OpenRouter, whose model list is
-public, the key's own details. It cannot tell whether the account has credit left. Never throws.
-*/
 export async function checkApiKey(
   provider: ProviderId,
   apiKey: string,

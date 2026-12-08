@@ -19,7 +19,6 @@ function handler(
 ): { handle: ReturnType<typeof createFixHandler>; fix: Fix } {
   const fix = options.fix ?? vi.fn<Fix>(async () => Promise.resolve(corrected));
   const handle = createFixHandler({
-    // A text language is required; tests that need it missing override it.
     storage: memoryStorage({ language: 'English', ...stored }),
     permissions: options.permissions ?? fakePermissions(true).api,
     cache: createFixCache(memoryStorage()),
@@ -224,7 +223,6 @@ describe(sendStart, () => {
   });
 
   it('rethrows a rejection that only looks like an Error', async () => {
-    // Not an Error instance, so its message is not trusted.
     const lookalike: unknown = { message: 'Receiving end does not exist.' };
     const fake = fakeTabs(async () => Promise.resolve());
     fake.sendMessage.mockRejectedValue(lookalike);

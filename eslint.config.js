@@ -5,6 +5,7 @@ import jestDom from 'eslint-plugin-jest-dom';
 import testingLibrary from 'eslint-plugin-testing-library';
 import unicorn from 'eslint-plugin-unicorn';
 import vitest from '@vitest/eslint-plugin';
+import voranRules from './eslint-rules/no-comments.js';
 import tseslint from 'typescript-eslint';
 
 const COMMENTS = '@eslint-community/eslint-comments';
@@ -144,6 +145,10 @@ export default tseslint.config(
     },
   },
   {
+    plugins: { voran: voranRules },
+    rules: { 'voran/no-comments': 'error' },
+  },
+  {
     plugins: { [COMMENTS]: comments },
     rules: {
       ...Object.fromEntries(
@@ -253,6 +258,7 @@ export default tseslint.config(
     rules: {
       ...tseslint.configs.disableTypeChecked.rules,
       '@typescript-eslint/explicit-function-return-type': 'off',
+      '@typescript-eslint/explicit-module-boundary-types': 'off',
     },
   },
   prettier,

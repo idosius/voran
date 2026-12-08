@@ -2,7 +2,6 @@ import { DEFAULT_PROVIDER, providerIdSchema } from './providers';
 import * as z from './zod';
 
 export interface Language {
-  // English name; used verbatim in the prompt and as the stored value.
   readonly id: string;
   readonly native: string;
 }
@@ -50,18 +49,12 @@ export const LANGUAGES: readonly Language[] = [
 
 const SEPARATOR = ' — ';
 
-/**
-Text shown in the options inputs: "German — Deutsch", or just the name when both are the same.
-*/
 export function languageLabel(language: Language): string {
   return language.id === language.native
     ? language.id
     : `${language.id}${SEPARATOR}${language.native}`;
 }
 
-/**
-Maps what the user typed or picked back to a language. Accepts the full label, the English name or the native name, ignoring case and surrounding whitespace.
-*/
 export function languageFromLabel(text: string): Language | undefined {
   const wanted = text.trim().toLowerCase();
   return wanted === ''
@@ -93,29 +86,17 @@ const storedSettingsSchema: z.ZodMiniObject<{
   reasonLanguage: z.ZodMiniCatch<typeof reasonLanguageSchema>;
   provider: z.ZodMiniCatch<typeof providerIdSchema>;
 }> = z.object({
-  // Language id of the text to correct. No default: undefined until the user picks one.
   language: z.catch(languageSchema, undefined),
-  // `SAME_LANGUAGE` or a language id.
   reasonLanguage: z.catch(reasonLanguageSchema, DEFAULT_SETTINGS.reasonLanguage),
-  // Which API corrects the text.
   provider: z.catch(providerIdSchema, DEFAULT_SETTINGS.provider),
 });
 
-/**
-Settings as stored.
-*/
 export type StoredSettings = z.infer<typeof storedSettingsSchema>;
 
-/**
-Settings ready for a correction: the text language is chosen.
-*/
 export type Settings = StoredSettings & { language: string };
 
 const settingsOrDefaultsSchema = z.catch(storedSettingsSchema, storedSettingsSchema.parse({}));
 
-/**
-Validates stored values, so arbitrary stored text never reaches the prompt. A text language that is not a known language is undefined: the user must pick one. Other settings fall back to their defaults.
-*/
 export function normalizeSettings(raw: unknown): StoredSettings {
   return settingsOrDefaultsSchema.parse(raw);
 }

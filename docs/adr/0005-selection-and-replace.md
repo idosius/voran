@@ -1,0 +1,13 @@
+# 5. Capturing the selection and replacing text
+
+Date: 2026-12-08. Status: accepted. Files: `src/content.ts`, `src/flow.ts`, `src/replace.ts`, `src/richtext.ts`, `src/background.ts`.
+
+- The selection is captured at right-click (`contextmenu`) time: opening the modal steals focus. The snapshot keeps the text sent for correction (with line breaks), where each character lives in the DOM, and the plain text of the range, used to detect that the page changed meanwhile.
+- The background worker may inject `content.js` into a tab that already has it, so the script guards against running twice. The menu does nothing on restricted pages (`chrome://`, Web Store): the content script cannot run there. When the extension context is gone (for example after a reload), messages to the background fail silently: there is nothing to do.
+- Status feedback is drawn over the selected text; the mouse position is the fallback when the selection has no usable box (for example it was cleared while waiting).
+- Rich text: the plain text of a range is built with each character's DOM position. Block boundaries and `<br>` become one line break, whitespace runs collapse as the browser renders them, non-breaking spaces become spaces. Zero-width space and BOM are dropped (editors use them as invisible cursor placeholders); the joiners U+200C and U+200D carry meaning in emoji, so they stay. Characters made up here (line breaks) have no DOM position.
+- Replacing prefers small in-place edits, so bold, links, lists and paragraphs survive. A pure insertion stays with the preceding character so the new text takes its formatting. Edits are applied last to first, so earlier positions stay valid; each checks that the range still holds the expected text, which guards against pages that re-render. When a correction crosses or adds a line break, or the DOM moved on, the in-place plan is dropped.
+- Edits go through `document.execCommand`, deprecated but the only way to keep the page's undo stack and fire the `beforeinput`/`input` events editors such as ProseMirror or Lexical rely on; `setRangeText` is the fallback for fields. Tracked in #27.
+- When in-place replacement is impossible, the fix is copied to the clipboard.
+- `voran:start` is sent to the clicked frame; only a missing content script (the tab predates install) warrants injecting it first.
+- The fix handler checks API access only when the API is called: cached results and text without letters need no request. Users can withhold host access (Chrome site access setting, Firefox about:addons), so access is checked before each request; asking for it must run in a user gesture.

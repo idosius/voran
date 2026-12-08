@@ -6,15 +6,12 @@ export interface TextPosition {
 }
 
 export interface TextMap {
-  // Plain text sent for correction.
   readonly text: string;
-  // DOM position of each character of `text`; null for characters made up here (line breaks).
   readonly positions: readonly (TextPosition | null)[];
 }
 
 export interface Edit {
   readonly range: Range;
-  // Text the range must still hold when the edit runs; guards against pages that re-render.
   readonly expected: string;
   readonly fixed: string;
 }
@@ -55,8 +52,6 @@ const BLOCK_TAGS = new Set([
 
 const NBSP = '\u{A0}';
 const COLLAPSIBLE = new Set([' ', '\t', '\n', '\r', '\f']);
-// Zero-width space and BOM: editors use them as invisible cursor placeholders. The joiners
-// (U+200C, U+200D) carry meaning in emoji, so they stay.
 const INVISIBLE = new Set(['\u{200B}', '\u{FEFF}']);
 
 function blockOf(node: Node, root: Node): Element | null {
@@ -82,9 +77,6 @@ function keepsWhitespace(node: Text): boolean {
   return style.startsWith('pre') || style === 'break-spaces';
 }
 
-/**
-Plain text of a range together with where each character lives in the DOM. Block boundaries and <br> become one line break, runs of whitespace collapse like the browser renders them, non-breaking spaces become spaces and invisible characters disappear.
-*/
 export function extractText(range: Range): TextMap {
   const root = range.commonAncestorContainer;
   const chars: string[] = [];
@@ -207,7 +199,6 @@ function rangeOf(map: TextMap, hunk: Hunk): Range | null {
     const last = positions[hunk.end - 1];
     end = last === null || last === undefined ? last : { node: last.node, offset: last.offset + 1 };
   } else {
-    // Pure insertion: stay with the preceding character so the new text takes its formatting.
     const previous = hunk.start > 0 ? positions[hunk.start - 1] : null;
     start =
       previous === null || previous === undefined
@@ -231,10 +222,6 @@ function rangeOf(map: TextMap, hunk: Hunk): Range | null {
   return range;
 }
 
-/**
-Small in-place edits turning the mapped text into `fixed`, or null when that cannot be done without
-touching structure (the correction crosses or adds a line break, or the DOM moved on).
-*/
 export function planEdits(map: TextMap, fixed: string): Edit[] | null {
   const edits: Edit[] = [];
   for (const hunk of hunksOf(map.text, fixed)) {
@@ -250,15 +237,8 @@ export function planEdits(map: TextMap, fixed: string): Edit[] | null {
   return edits;
 }
 
-/**
-The document.execCommand method is deprecated but is the only way to edit text while keeping the page's undo stack and firing the events frameworks listen to. Returns false when unavailable.
-*/
 export function tryExecCommand(doc: Document, command: string, value?: string): boolean {
   try {
-    // The no-deprecated rule flags execCommand. The alternatives (Range edits, setRangeText)
-    // skip the page's undo stack and the beforeinput/input events editors such as ProseMirror
-    // or Lexical rely on, and no standard replacement exists yet. Remove the directive once one
-    // does.
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- only way to keep the page's undo stack
     return doc.execCommand(command, false, value);
   } catch {
@@ -270,9 +250,6 @@ function editCommand(doc: Document, fixed: string): boolean {
   return fixed === '' ? tryExecCommand(doc, 'delete') : tryExecCommand(doc, 'insertText', fixed);
 }
 
-/**
-Apply planned edits last to first, so earlier positions stay valid. Returns false when the page detached the text mid-way; the caller should then stop trusting the DOM.
-*/
 export function applyEdits(doc: Document, host: HTMLElement, edits: readonly Edit[]): boolean {
   host.focus();
   const selection = doc.getSelection();
