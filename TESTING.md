@@ -6,7 +6,7 @@ Voran is tested in three ways: unit tests, an automated browser check, and a man
 
 Run `npm run check` (typecheck, lint, format check and tests with coverage) before every pull request.
 
-`tests/` covers the diff, the Anthropic and OpenAI requests and their errors (with a mocked `fetch`), the cache, the dialog (including that page and model text is never parsed as HTML), selection capture and replacement, permissions, settings and the language picker. `background.ts`, `content.ts` and `options.ts` only wire these together; they're excluded from coverage and tested in a browser.
+`tests/` covers the diff, the Anthropic, OpenAI and OpenRouter requests and their errors (with a mocked `fetch`), the cache, the dialog (including that page and model text is never parsed as HTML), selection capture and replacement, permissions, settings and the language picker. `background.ts`, `content.ts` and `options.ts` only wire these together; they're excluded from coverage and tested in a browser.
 
 ## Browser check
 

@@ -26,7 +26,7 @@ function firefoxManifest(base) {
         update_url: UPDATE_URL,
         // First version (ESR 140) that knows data_collection_permissions.
         strict_min_version: '140.0',
-        // Selected page text is sent to the chosen provider (Anthropic or OpenAI).
+        // Selected page text is sent to the chosen provider (Anthropic, OpenAI or OpenRouter).
         data_collection_permissions: { required: ['websiteContent'] },
       },
       // Only silences web-ext lint: Android knows data_collection_permissions from 142.

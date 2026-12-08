@@ -56,7 +56,10 @@ const refusalSchema = z.object({
     .check(z.refine((parts) => parts.some((part) => refusalPartSchema.safeParse(part).success))),
 });
 
-function parseArguments(value: unknown): unknown {
+/**
+Decodes tool-call arguments sent as a JSON string; undefined unless that works.
+*/
+export function parseArguments(value: unknown): unknown {
   const text = z.string().safeParse(value);
   if (!text.success) {
     return undefined;
@@ -107,6 +110,8 @@ OpenAI Responses API.
 export const openaiAdapter: ProviderAdapter = {
   url: 'https://api.openai.com/v1/responses',
   model: MODELS.openai,
+  keyCheckUrl: `https://api.openai.com/v1/models/${MODELS.openai}`,
+  keyCheckCoversModel: true,
   headers: (apiKey) => {
     return {
       'content-type': 'application/json',

@@ -75,6 +75,8 @@ Anthropic Messages API.
 export const anthropicAdapter: ProviderAdapter = {
   url: 'https://api.anthropic.com/v1/messages',
   model: MODELS.anthropic,
+  keyCheckUrl: `https://api.anthropic.com/v1/models/${MODELS.anthropic}`,
+  keyCheckCoversModel: true,
   headers: (apiKey) => {
     return {
       'content-type': 'application/json',

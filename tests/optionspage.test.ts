@@ -289,6 +289,24 @@ describe('options page', () => {
 
       expect(screen.getByLabelText('Your OpenAI API key (required)')).toHaveValue('sk-proj-2');
 
+      await user.selectOptions(providerSelect(), 'OpenRouter');
+
+      expect(screen.getByLabelText('Your OpenRouter API key (required)')).toHaveValue('');
+      expect(screen.getByRole('link', { name: 'Get an OpenRouter API key' })).toHaveAttribute(
+        'href',
+        'https://openrouter.ai/settings/keys',
+      );
+
+      await user.type(screen.getByLabelText('Your OpenRouter API key (required)'), 'sk-or-v1-3');
+      await user.tab();
+      await waitFor(() => {
+        expect(storage.data).toMatchObject({
+          provider: 'openrouter',
+          apiKeyOpenai: 'sk-proj-2',
+          apiKeyOpenrouter: 'sk-or-v1-3',
+        });
+      });
+
       await waitFor(() => {
         expect(storage.data).toMatchObject({ apiKey: 'sk-ant-1', apiKeyOpenai: 'sk-proj-2' });
       });
@@ -538,6 +556,12 @@ describe('options page', () => {
 
       await expect(
         screen.findByRole('button', { name: 'Allow access to api.openai.com' }),
+      ).resolves.toBeVisible();
+
+      await user.selectOptions(providerSelect(), 'OpenRouter');
+
+      await expect(
+        screen.findByRole('button', { name: 'Allow access to openrouter.ai' }),
       ).resolves.toBeVisible();
     });
 

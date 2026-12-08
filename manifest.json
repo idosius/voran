@@ -11,6 +11,7 @@
   "minimum_chrome_version": "148",
   "permissions": ["contextMenus", "storage", "scripting", "activeTab", "clipboardWrite"],
   "host_permissions": ["https://api.anthropic.com/*", "https://api.openai.com/*"],
+  "optional_host_permissions": ["https://openrouter.ai/api/*"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     {

@@ -1,8 +1,10 @@
 import * as z from './zod';
 
-export const providerIdSchema: z.ZodMiniEnum<{ anthropic: 'anthropic'; openai: 'openai' }> = z.enum(
-  ['anthropic', 'openai'],
-);
+export const providerIdSchema: z.ZodMiniEnum<{
+  anthropic: 'anthropic';
+  openai: 'openai';
+  openrouter: 'openrouter';
+}> = z.enum(['anthropic', 'openai', 'openrouter']);
 
 export type ProviderId = z.infer<typeof providerIdSchema>;
 
@@ -37,8 +39,21 @@ export const PROVIDER_INFO: Readonly<Record<ProviderId, ProviderInfo>> = {
     host: 'api.openai.com',
     origin: 'https://api.openai.com/*',
     keyUrl: 'https://platform.openai.com/api-keys',
-    // Keys starting sk-proj-, sk-svcacct-, legacy sk-...; everything starting with sk- except Anthropic's.
-    keyPattern: /^sk-(?!ant-)/u,
+    // Keys starting sk-proj-, sk-svcacct-, legacy sk-...; everything starting with sk- except
+    // Anthropic's and OpenRouter's.
+    keyPattern: /^sk-(?!ant-|or-)/u,
+  },
+  openrouter: {
+    id: 'openrouter',
+    company: 'OpenRouter',
+    product: 'OpenRouter',
+    host: 'openrouter.ai',
+    // Optional in the manifest: a new required host would make Chrome disable Voran on update
+    // until the user approves it. Only the API, not the account pages.
+    origin: 'https://openrouter.ai/api/*',
+    keyUrl: 'https://openrouter.ai/settings/keys',
+    // Keys start sk-or-v1-.
+    keyPattern: /^sk-or-/u,
   },
 };
 

@@ -142,7 +142,7 @@ export async function attachOptions(doc: Document, deps: OptionsDeps): Promise<v
 
   // The key typed for each provider. The key field shows the selected provider's entry and writes
   // back to it on every keystroke, so a save always finds each key under its own provider.
-  const keys: Record<ProviderId, string> = { anthropic: '', openai: '' };
+  const keys: Record<ProviderId, string> = { anthropic: '', openai: '', openrouter: '' };
   const shown: { provider: ProviderId } = { provider: DEFAULT_PROVIDER };
   // Fields the user changed, so a required one may now say it is missing.
   const edited = new Set<HTMLElement>();

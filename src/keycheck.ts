@@ -1,6 +1,7 @@
 import { anthropicAdapter } from './claude';
 import { type ProviderAdapter, isOutOfQuota } from './correction';
 import { openaiAdapter } from './openai';
+import { openrouterAdapter } from './openrouter';
 import { PROVIDER_INFO, type ProviderId, keyOwner } from './providers';
 
 /**
@@ -14,6 +15,7 @@ export interface KeyCheck {
 const ADAPTERS: Readonly<Record<ProviderId, ProviderAdapter>> = {
   anthropic: anthropicAdapter,
   openai: openaiAdapter,
+  openrouter: openrouterAdapter,
 };
 
 const CHECK_TIMEOUT_MS = 15_000;
@@ -30,7 +32,7 @@ function failure(message: string): KeyCheck {
   return { ok: false, message };
 }
 
-function messageForStatus(status: number, provider: ProviderId, model: string): string {
+function messageForStatus(status: number, provider: ProviderId, adapter: ProviderAdapter): string {
   const { company } = PROVIDER_INFO[provider];
   switch (status) {
     case HTTP_UNAUTHORIZED: {
@@ -38,7 +40,10 @@ function messageForStatus(status: number, provider: ProviderId, model: string): 
     }
     case HTTP_FORBIDDEN:
     case HTTP_NOT_FOUND: {
-      return `This key cannot use ${model}. Check your ${company} account.`;
+      // Only a check that fetched the model can tell that the key may not use it.
+      return adapter.keyCheckCoversModel
+        ? `This key cannot use ${adapter.model}. Check your ${company} account.`
+        : `${company} did not accept this key. Check that it is enabled in your ${company} account.`;
     }
     case HTTP_TOO_MANY_REQUESTS: {
       return `${company} is busy right now. Try again in a moment.`;
@@ -52,9 +57,9 @@ function messageForStatus(status: number, provider: ProviderId, model: string): 
 }
 
 /**
-Checks that `apiKey` works with `provider` by fetching the model Voran uses: a free request that
-proves the key is valid, belongs to this provider and may use the model. It cannot tell whether the
-account has credit left. Never throws.
+Checks that `apiKey` works with `provider` with a free request: the model Voran uses (proves the key
+is valid, belongs to this provider and may use the model), or for OpenRouter, whose model list is
+public, the key's own details. It cannot tell whether the account has credit left. Never throws.
 */
 export async function checkApiKey(
   provider: ProviderId,
@@ -62,7 +67,7 @@ export async function checkApiKey(
   fetchImpl: typeof fetch = fetch,
 ): Promise<KeyCheck> {
   const key = apiKey.trim();
-  const { company, host } = PROVIDER_INFO[provider];
+  const { company } = PROVIDER_INFO[provider];
   if (key === '') {
     return failure(`Paste your ${company} API key first.`);
   }
@@ -80,7 +85,7 @@ export async function checkApiKey(
   const adapter = ADAPTERS[provider];
   let response: Response;
   try {
-    response = await fetchImpl(`https://${host}/v1/models/${adapter.model}`, {
+    response = await fetchImpl(adapter.keyCheckUrl, {
       method: 'GET',
       signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
       headers: adapter.headers(key),
@@ -98,6 +103,6 @@ export async function checkApiKey(
   return failure(
     (await isOutOfQuota(response))
       ? `This key works, but your ${company} account has no credit left. Check your billing.`
-      : messageForStatus(response.status, provider, adapter.model),
+      : messageForStatus(response.status, provider, adapter),
   );
 }

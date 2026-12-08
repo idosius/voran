@@ -12,6 +12,7 @@ import {
   unchangedSegmentSchema,
 } from './messages';
 import { openaiAdapter } from './openai';
+import { openrouterAdapter } from './openrouter';
 import { PROVIDER_INFO, type ProviderId, keyOwner } from './providers';
 import * as z from './zod';
 
@@ -62,6 +63,12 @@ The provider-specific part of a correction: the wire format of request and reply
 export interface ProviderAdapter {
   readonly url: string;
   readonly model: string;
+  // A free GET that fails unless the key is valid.
+  readonly keyCheckUrl: string;
+  // Whether that GET also proves the key may use `model`.
+  readonly keyCheckCoversModel: boolean;
+  // A message for an error response the generic wording gets wrong, else undefined.
+  errorMessage?: (status: number, body: unknown) => string | undefined;
   headers: (apiKey: string) => Record<string, string>;
   body: (request: CorrectionRequest) => unknown;
   read: (body: unknown) => Reply;
@@ -70,6 +77,7 @@ export interface ProviderAdapter {
 const ADAPTERS: Readonly<Record<ProviderId, ProviderAdapter>> = {
   anthropic: anthropicAdapter,
   openai: openaiAdapter,
+  openrouter: openrouterAdapter,
 };
 
 function reasonLanguageOf(reasonLanguage: string): string {
@@ -125,6 +133,7 @@ export function buildTools(): readonly Tool[] {
 }
 
 const HTTP_UNAUTHORIZED = 401;
+const HTTP_PAYMENT_REQUIRED = 402;
 const HTTP_FORBIDDEN = 403;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVER_ERROR = 500;
@@ -420,13 +429,19 @@ export async function fixText(
 
   // One deadline for the whole correction, retry included, so the user never waits much past it.
   const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  const first = await send(wire(correction), product, signal, fetchImpl);
+  const first = await send(wire(correction), adapter, product, signal, fetchImpl);
   let outcome = interpret(adapter.read(first), text);
   // With tool choice "auto" the model may finish with plain text (it is asked to name the mistakes
   // first) or send unusable segments; ask once more, this time forcing the tool call. Plain text is
   // never taken as "correct": it may list mistakes.
   if (outcome === 'retry') {
-    const forced = await send(wire({ ...correction, forceTool: true }), product, signal, fetchImpl);
+    const forced = await send(
+      wire({ ...correction, forceTool: true }),
+      adapter,
+      product,
+      signal,
+      fetchImpl,
+    );
     outcome = interpret(adapter.read(forced), text);
   }
   if (outcome === undefined || outcome === 'retry') {
@@ -436,19 +451,29 @@ export async function fixText(
 }
 
 /**
-Whether an error response says the account has no credit or quota left. OpenAI answers an account
-without credit with HTTP 429 and code `insufficient_quota`, but unlike a rate limit, retrying never
-helps there.
+Whether an error response says the account has no credit or quota left. OpenRouter answers that with
+HTTP 402. OpenAI answers an account without credit with HTTP 429 and code `insufficient_quota`, but
+unlike a rate limit, retrying never helps there.
 */
 export async function isOutOfQuota(response: Response): Promise<boolean> {
-  if (response.status !== HTTP_TOO_MANY_REQUESTS) {
-    return false;
-  }
+  return outOfQuota(response.status, await errorBody(response));
+}
+
+/**
+The JSON body of an error response, or undefined when it has none.
+*/
+async function errorBody(response: Response): Promise<unknown> {
   try {
-    return hasQuotaCode(await response.json());
+    return (await response.json()) as unknown;
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+function outOfQuota(status: number, body: unknown): boolean {
+  return (
+    status === HTTP_PAYMENT_REQUIRED || (status === HTTP_TOO_MANY_REQUESTS && hasQuotaCode(body))
+  );
 }
 
 const quotaErrorSchema = z.object({ error: z.object({ code: z.literal('insufficient_quota') }) });
@@ -465,6 +490,7 @@ interface WireRequest {
 
 async function send(
   request: WireRequest,
+  adapter: ProviderAdapter,
   product: string,
   signal: AbortSignal,
   fetchImpl: typeof fetch,
@@ -484,10 +510,13 @@ async function send(
   }
 
   if (!response.ok) {
+    const { status } = response;
+    const body = await errorBody(response);
     throw new CorrectionError(
-      (await isOutOfQuota(response))
-        ? `No ${product} credit left. Check billing for your API key.`
-        : messageForStatus(response.status, product),
+      adapter.errorMessage?.(status, body) ??
+        (outOfQuota(status, body)
+          ? `No ${product} credit left. Check billing for your API key.`
+          : messageForStatus(status, product)),
     );
   }
 
