@@ -210,9 +210,10 @@ function interpret(reply: Reply, original: string): Outcome {
 }
 
 // A spelling or grammar fix adds little text: at most this many characters per correction, and in
-// total this many or this share of the input, whichever is more.
+// total this many or this share of the input, whichever is more. Eval corrections add at most 8
+// characters each and 19% of a short input in total; long, badly garbled text may need more.
 const MAX_ADDED_CHARS = 40;
-const MAX_ADDED_SHARE = 0.2;
+const MAX_ADDED_SHARE = 0.4;
 export const MAX_REASON_CHARS = 120;
 // Bidi controls, which reorder how the text around them is displayed.
 const BIDI_CONTROL = /[\u{61C}\u{200E}\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}]/gu;
