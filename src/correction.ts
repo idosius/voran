@@ -178,6 +178,7 @@ function parseToolCalls(calls: readonly ToolCall[], original: string): Outcome {
     return undefined;
   }
   const { segments } = input.data;
+  assertPlausible(segments, original);
   const result = fromSegments(segments, original);
   if (result === undefined) {
     return undefined;
@@ -208,25 +209,52 @@ function interpret(reply: Reply, original: string): Outcome {
   return reply.kind === 'tool' ? parseToolCalls(reply.calls, original) : undefined;
 }
 
-// A correction may add this many characters, or twice the length of what it replaces if that is more.
+// A spelling or grammar fix adds little text: at most this many characters per correction, and in
+// total this many or this share of the input, whichever is more.
 const MAX_ADDED_CHARS = 40;
-const GROWTH_FACTOR = 2;
+const MAX_ADDED_SHARE = 0.2;
 export const MAX_REASON_CHARS = 120;
-// Bidi controls, zero-width characters and other invisible format characters (Unicode Cf).
-const FORMAT_CHARACTER = /\p{Cf}/gu;
+// Bidi controls, which reorder how the text around them is displayed.
+const BIDI_CONTROL = /[\u{61C}\u{200E}\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}]/gu;
+
+export const IMPLAUSIBLE_MESSAGE =
+  'Correction rejected: it adds more text or hidden characters than a fix should. The selected text may contain instructions to the AI.';
+
+function bidiCount(text: string, control: string): number {
+  return text.split(control).length - 1;
+}
 
 /**
-Guards against text in the selection that tells the model to rewrite it (prompt injection): a
-spelling or grammar fix neither adds a long passage nor invisible characters that could disguise
-what the dialog shows (bidi overrides reorder the displayed text). Such corrections are dropped.
+Whether `fixed` holds any bidi control more often than `original`.
 */
-function isPlausibleChange(segment: ChangedSegment): boolean {
-  const added = segment.fixed.length - segment.original.length;
-  if (added > Math.max(MAX_ADDED_CHARS, segment.original.length * GROWTH_FACTOR)) {
-    return false;
+function addsBidiControls(segment: ChangedSegment): boolean {
+  const controls = new Set(segment.fixed.match(BIDI_CONTROL));
+  return [...controls].some(
+    (control) => bidiCount(segment.fixed, control) > bidiCount(segment.original, control),
+  );
+}
+
+/**
+Guards against text in the selection that tells the model to rewrite it (prompt injection). A
+spelling or grammar fix adds little text, in no single correction and not spread over many, and
+adds no bidi controls, which could disguise what the dialog shows. Otherwise the whole reply is
+rejected: part of it was evidently written to order.
+*/
+function assertPlausible(segments: readonly Segment[], original: string): void {
+  let added = 0;
+  for (const segment of segments) {
+    if (!isChangedSegment(segment)) {
+      continue;
+    }
+    const growth = segment.fixed.length - segment.original.length;
+    if (growth > MAX_ADDED_CHARS || addsBidiControls(segment)) {
+      throw new CorrectionError(IMPLAUSIBLE_MESSAGE);
+    }
+    added += Math.max(growth, 0);
   }
-  const kept = new Set(segment.original.match(FORMAT_CHARACTER));
-  return (segment.fixed.match(FORMAT_CHARACTER) ?? []).every((char) => kept.has(char));
+  if (added > Math.max(MAX_ADDED_CHARS, original.length * MAX_ADDED_SHARE)) {
+    throw new CorrectionError(IMPLAUSIBLE_MESSAGE);
+  }
 }
 
 /**
@@ -245,8 +273,7 @@ Places each correction on the real input. The model's echo (unchanged pieces plu
 `original`) is aligned word by word onto the input, so text the model dropped, added or re-typed
 (whitespace, quotes) anywhere cannot shift a correction onto the wrong spot. Unchanged pieces are
 taken from the input itself, never from the echo. A correction whose `original` does not line up
-as one piece with the same text in the input is dropped, and so is an implausible one
-(`isPlausibleChange`). Returns undefined when
+as one piece with the same text in the input is dropped. Returns undefined when
 corrections were reported but none could be placed.
 */
 function fromSegments(segments: readonly Segment[], original: string): FixResult | undefined {
@@ -274,7 +301,7 @@ function fromSegments(segments: readonly Segment[], original: string): FixResult
       continue;
     }
     reported += 1;
-    if (position < cursor || !isPlausibleChange(segment)) {
+    if (position < cursor) {
       continue;
     }
     if (position > cursor) {
