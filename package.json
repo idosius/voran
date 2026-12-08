@@ -1,6 +1,6 @@
 {
   "name": "voran",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Chrome and Firefox extension that corrects selected text in any language with Claude Haiku.",
   "license": "PolyForm-Noncommercial-1.0.0",
   "private": true,
