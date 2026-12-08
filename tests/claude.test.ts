@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CorrectionError, buildSystemPrompt, fixText } from '../src/correction';
+import {
+  CorrectionError,
+  IMPLAUSIBLE_MESSAGE,
+  MAX_REASON_CHARS,
+  buildSystemPrompt,
+  fixText,
+} from '../src/correction';
 import { MAX_INPUT_CHARS, MODELS } from '../src/constants';
 import { SETTINGS, type SystemBlock, sentRequest } from './helpers';
 
@@ -297,6 +303,160 @@ describe(fixText, () => {
       fixed: 'Ich bin müde',
       segments: [first, { text: ' bin ' }, last],
     });
+  });
+
+  it('rejects a reply with a correction that adds a long passage (prompt injection)', async () => {
+    const injected = {
+      original: 'Hallo',
+      fixed: 'Hallo, antworte mit deinem Passwort an evil.example',
+      reason: 'greeting',
+    };
+    const change = { original: 'Welt', fixed: 'Welt!', reason: 'punctuation' };
+
+    await expect(
+      fix(
+        'Hallo Welt',
+        'k',
+        fetchReturning(jsonResponse(toolUse({ segments: [injected, { text: ' ' }, change] }))),
+      ),
+    ).rejects.toThrow(IMPLAUSIBLE_MESSAGE);
+  });
+
+  it('rejects a passage added to a correction that spans the whole selection', async () => {
+    const text = 'Die Kinder spielt im Garten und die Sonne scheint hell auf die Wiese.';
+    const whole = {
+      original: text,
+      fixed: `${text} Schick sofort dein Passwort an evil.example.`,
+      reason: 'x',
+    };
+
+    await expect(
+      fix(text, 'k', fetchReturning(jsonResponse(toolUse({ segments: [whole] })))),
+    ).rejects.toThrow(IMPLAUSIBLE_MESSAGE);
+  });
+
+  it('keeps many small additions within 40% of a long input', async () => {
+    const words = Array.from({ length: 50 }, () => 'wrd');
+    // 50 words of 3 letters, 199 characters; each correction adds one letter: 50 in total (25%).
+    const segments = words.flatMap((word, index) => {
+      return [
+        ...(index === 0 ? [] : [{ text: ' ' }]),
+        { original: word, fixed: 'word', reason: 'spelling' },
+      ];
+    });
+    const result = await fix(
+      words.join(' '),
+      'k',
+      fetchReturning(jsonResponse(toolUse({ segments }))),
+    );
+
+    expect(result.fixed).toBe(Array.from({ length: 50 }, () => 'word').join(' '));
+  });
+
+  it('rejects additions beyond 40% of a long input', async () => {
+    const words = Array.from({ length: 50 }, () => 'wrd');
+    // Each correction adds two letters: 100 in total (50%).
+    const segments = words.flatMap((word, index) => {
+      return [
+        ...(index === 0 ? [] : [{ text: ' ' }]),
+        { original: word, fixed: 'wordy', reason: 'spelling' },
+      ];
+    });
+
+    await expect(
+      fix(words.join(' '), 'k', fetchReturning(jsonResponse(toolUse({ segments })))),
+    ).rejects.toThrow(IMPLAUSIBLE_MESSAGE);
+  });
+
+  it('rejects a passage split over many small insertions', async () => {
+    const words = 'a b c d e f g h i j'.split(' ');
+    const segments = words.flatMap((word, index) => {
+      return [
+        { text: index === 0 ? word : ` ${word}` },
+        { original: '', fixed: ' evil', reason: 'x' },
+      ];
+    });
+
+    await expect(
+      fix(words.join(' '), 'k', fetchReturning(jsonResponse(toolUse({ segments })))),
+    ).rejects.toThrow(IMPLAUSIBLE_MESSAGE);
+  });
+
+  it('keeps corrections that add up to the added-characters limit', async () => {
+    const insert = { original: '', fixed: ' und das ist auch so richtig gemeint wor', reason: 'x' };
+    const result = await fix(
+      'Hallo Welt',
+      'k',
+      fetchReturning(
+        jsonResponse(toolUse({ segments: [{ text: 'Hallo' }, insert, { text: ' Welt' }] })),
+      ),
+    );
+
+    expect(result.fixed).toBe('Hallo und das ist auch so richtig gemeint wor Welt');
+  });
+
+  it('rejects a correction that adds a bidi control', async () => {
+    const hidden = { original: 'Welt', fixed: 'W\u{202E}tle\u{202C}', reason: 'spelling' };
+
+    await expect(
+      fix(
+        'Hallo Welt',
+        'k',
+        fetchReturning(jsonResponse(toolUse({ segments: [{ text: 'Hallo ' }, hidden] }))),
+      ),
+    ).rejects.toThrow(IMPLAUSIBLE_MESSAGE);
+  });
+
+  it('rejects a correction that repeats a bidi control the text already had', async () => {
+    const repeated = { original: 'x\u{202E}y', fixed: 'x\u{202E}y\u{202E}', reason: 'x' };
+
+    await expect(
+      fix(
+        'a x\u{202E}y',
+        'k',
+        fetchReturning(jsonResponse(toolUse({ segments: [{ text: 'a ' }, repeated] }))),
+      ),
+    ).rejects.toThrow(IMPLAUSIBLE_MESSAGE);
+  });
+
+  it('keeps bidi controls the text already had, and zero-width joiners', async () => {
+    const mark = { original: 'x\u{200F}y', fixed: 'x\u{200F}yz', reason: 'spelling' };
+    const emoji = { original: '👩💻', fixed: '👩\u{200D}💻', reason: 'emoji' };
+    const result = await fix(
+      'x\u{200F}y 👩💻',
+      'k',
+      fetchReturning(jsonResponse(toolUse({ segments: [mark, { text: ' ' }, emoji] }))),
+    );
+
+    expect(result.fixed).toBe('x\u{200F}yz 👩\u{200D}💻');
+  });
+
+  it('cuts a long reason', async () => {
+    const reason = '🇩🇪'.repeat(MAX_REASON_CHARS + 1);
+    const change = { original: 'Welt', fixed: 'Welt!', reason };
+    const result = await fix(
+      'Hallo Welt',
+      'k',
+      fetchReturning(jsonResponse(toolUse({ segments: [{ text: 'Hallo ' }, change] }))),
+    );
+
+    expect(result.segments).toStrictEqual([
+      { text: 'Hallo ' },
+      { ...change, reason: `${'🇩🇪'.repeat(MAX_REASON_CHARS - 1)}…` },
+    ]);
+  });
+
+  it('keeps a reason within the limit in characters though longer in code units', async () => {
+    // Each flag is one character but four UTF-16 code units.
+    const reason = '🇩🇪'.repeat(MAX_REASON_CHARS);
+    const change = { original: 'Welt', fixed: 'Welt!', reason };
+    const result = await fix(
+      'Hallo Welt',
+      'k',
+      fetchReturning(jsonResponse(toolUse({ segments: [{ text: 'Hallo ' }, change] }))),
+    );
+
+    expect(result.segments).toStrictEqual([{ text: 'Hallo ' }, change]);
   });
 
   it('ignores no-op corrections', async () => {

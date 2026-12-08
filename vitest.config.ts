@@ -1,6 +1,8 @@
-import { defineConfig } from 'vitest/config';
+import { type ViteUserConfig, defineConfig } from 'vitest/config';
 
-export default defineConfig({
+const config: ViteUserConfig = defineConfig({
+  // Tests run the dev build's open shadow root (`SHADOW_MODE`, src/modal.ts).
+  define: { VORAN_RELEASE: 'false' },
   test: {
     environment: 'happy-dom',
     include: ['tests/**/*.test.ts'],
@@ -15,3 +17,5 @@ export default defineConfig({
     },
   },
 });
+
+export default config;

@@ -178,6 +178,7 @@ function parseToolCalls(calls: readonly ToolCall[], original: string): Outcome {
     return undefined;
   }
   const { segments } = input.data;
+  assertPlausible(segments, original);
   const result = fromSegments(segments, original);
   if (result === undefined) {
     return undefined;
@@ -206,6 +207,70 @@ function interpret(reply: Reply, original: string): Outcome {
     throw new CorrectionError('Text too long to correct in one go. Select less.');
   }
   return reply.kind === 'tool' ? parseToolCalls(reply.calls, original) : undefined;
+}
+
+// A spelling or grammar fix adds little text: at most this many characters per correction, and in
+// total this many or this share of the input, whichever is more. Eval corrections add at most 8
+// characters each and 19% of a short input in total; long, badly garbled text may need more.
+const MAX_ADDED_CHARS = 40;
+const MAX_ADDED_SHARE = 0.4;
+export const MAX_REASON_CHARS = 120;
+// Bidi controls, which reorder how the text around them is displayed.
+const BIDI_CONTROL = /[\u{61C}\u{200E}\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}]/gu;
+
+export const IMPLAUSIBLE_MESSAGE =
+  'Correction rejected: it adds more text or hidden characters than a fix should. The selected text may contain instructions to the AI.';
+
+function bidiCount(text: string, control: string): number {
+  return text.split(control).length - 1;
+}
+
+/**
+Whether `fixed` holds any bidi control more often than `original`.
+*/
+function addsBidiControls(segment: ChangedSegment): boolean {
+  const controls = new Set(segment.fixed.match(BIDI_CONTROL));
+  return [...controls].some(
+    (control) => bidiCount(segment.fixed, control) > bidiCount(segment.original, control),
+  );
+}
+
+/**
+Guards against text in the selection that tells the model to rewrite it (prompt injection). A
+spelling or grammar fix adds little text, in no single correction and not spread over many, and
+adds no bidi controls, which could disguise what the dialog shows. Otherwise the whole reply is
+rejected: part of it was evidently written to order.
+*/
+function assertPlausible(segments: readonly Segment[], original: string): void {
+  let added = 0;
+  for (const segment of segments) {
+    if (!isChangedSegment(segment)) {
+      continue;
+    }
+    const growth = segment.fixed.length - segment.original.length;
+    if (growth > MAX_ADDED_CHARS || addsBidiControls(segment)) {
+      throw new CorrectionError(IMPLAUSIBLE_MESSAGE);
+    }
+    added += Math.max(growth, 0);
+  }
+  if (added > Math.max(MAX_ADDED_CHARS, original.length * MAX_ADDED_SHARE)) {
+    throw new CorrectionError(IMPLAUSIBLE_MESSAGE);
+  }
+}
+
+/**
+Reasons are asked to be short; a long one is cut, so injected text cannot fill the tooltip.
+*/
+function clipReason(reason: string): string {
+  // Every character is at least one UTF-16 code unit: a short string needs no segmenting.
+  if (reason.length <= MAX_REASON_CHARS) {
+    return reason;
+  }
+  const segmenter = new Intl.Segmenter();
+  const characters = Array.from(segmenter.segment(reason), (part) => part.segment);
+  return characters.length <= MAX_REASON_CHARS
+    ? reason
+    : `${characters.slice(0, MAX_REASON_CHARS - 1).join('')}…`;
 }
 
 /**
@@ -247,7 +312,7 @@ function fromSegments(segments: readonly Segment[], original: string): FixResult
     if (position > cursor) {
       aligned.push({ text: original.slice(cursor, position) });
     }
-    aligned.push(segment);
+    aligned.push({ ...segment, reason: clipReason(segment.reason) });
     cursor = position + segment.original.length;
   }
   if (reported > 0 && aligned.every((part) => !isChangedSegment(part))) {
