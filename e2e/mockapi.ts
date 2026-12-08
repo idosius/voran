@@ -131,20 +131,25 @@ export async function startMockApi(): Promise<MockApi> {
       response.writeHead(HTTP_NO_CONTENT, cors).end();
       return;
     }
-    void readBody(request).then((text) => {
-      requests.push({ headers: request.headers, body: parseJson(text) });
-      const body = queue[next];
-      next += 1;
-      if (body === undefined) {
+    void readBody(request)
+      .then((text) => {
+        requests.push({ headers: request.headers, body: parseJson(text) });
+        const body = queue[next];
+        next += 1;
+        if (body === undefined) {
+          response
+            .writeHead(HTTP_SERVER_ERROR, { ...cors, 'content-type': 'application/json' })
+            .end(JSON.stringify({ type: 'error', error: { message: 'No mock reply queued.' } }));
+          return;
+        }
         response
-          .writeHead(HTTP_SERVER_ERROR, { ...cors, 'content-type': 'application/json' })
-          .end(JSON.stringify({ type: 'error', error: { message: 'No mock reply queued.' } }));
-        return;
-      }
-      response
-        .writeHead(HTTP_OK, { ...cors, 'content-type': 'application/json' })
-        .end(JSON.stringify(body));
-    });
+          .writeHead(HTTP_OK, { ...cors, 'content-type': 'application/json' })
+          .end(JSON.stringify(body));
+      })
+      .catch(() => {
+        // The browser aborted the request; nobody is left to answer.
+        response.destroy();
+      });
   });
   const apiPort = await listen(api);
 
