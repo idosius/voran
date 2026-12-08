@@ -14,7 +14,7 @@ The `verify` skill (`.claude/skills/verify/`) builds the extension, loads it int
 
 ## Smoke test (CI)
 
-`e2e/` loads the release build (`npm run build:release`) into Chrome for Testing with Puppeteer and drives one correction end to end: the options page opens by itself on install, settings typed on the options page are saved, a correction is applied with Enter, Escape keeps the text and a repeat comes from the cache, and neither the pages nor the background service worker log a CSP or `eval` error. CI runs it for every pull request, so Dependabot bumps that break the extension at runtime fail there; `release.yml` runs it again before signing.
+`e2e/` loads the release build (`npm run build:release`) into Chrome for Testing with Puppeteer and drives one correction end to end: the options page opens by itself on install, settings typed on the options page are saved, a correction is applied with Enter, Escape keeps the text and a repeat comes from the cache, and neither page logs a CSP or `eval` error (the background service worker is not watched: attaching to it delayed its API request). CI runs it for every pull request, so Dependabot bumps that break the extension at runtime fail there; `release.yml` runs it again before signing.
 
 - The release build closes the dialog's shadow root, so the test checks outcomes (the textarea, the API requests, storage) and drives the dialog with the keyboard instead of reading it.
 - The API is never reached: an HTTP proxy (`e2e/mockapi.ts`) sends `api.anthropic.com` to a local mock with a self-signed certificate that the browsers are told to accept, and refuses every other HTTPS host. It also serves the test page.
