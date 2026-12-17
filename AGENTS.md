@@ -10,7 +10,8 @@ npm run build:release  # minified, no sourcemaps (what releases ship)
 npm run watch          # rebuild on change (manifest.json, options.html copied only at start)
 npm run start:firefox  # web-ext run with dist/firefox, auto-reload
 npm run lint:firefox   # web-ext lint --self-hosted (build first)
-npm run check          # typecheck + lint (--max-warnings 0) + format:check + test (with coverage)
+npm run check          # typecheck + lint (--max-warnings 0) + format:check + test:coverage
+npm run test:coverage  # vitest with coverage thresholds (npm test runs without)
 npx vitest run tests/diff.test.ts   # one file; -t "name" for one test
 npm run test:e2e       # smoke test: release build in Chrome, mocked API (needs build:release, browsers:e2e)
 node eval/run.mjs --fake perfect    # free eval self-check (must fail)
