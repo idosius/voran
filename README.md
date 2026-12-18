@@ -12,7 +12,7 @@ Works in Chrome, Firefox and other Chromium browsers like Edge, Brave, Opera and
 
 - Chrome 148 or newer (or another Chromium browser based on version 148 or newer), or desktop Firefox 140 or newer
 - An API key from Anthropic, OpenAI or OpenRouter. Your provider bills each check to your account.
-- Only to build it yourself: Node.js 26 or newer
+- Only to build it yourself: Node.js 24 or newer
 
 ## Install
 
