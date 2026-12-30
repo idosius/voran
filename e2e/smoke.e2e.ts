@@ -42,7 +42,6 @@ const CORRECTION_REPLY = {
 async function saveFailure(name: string, voran: Voran, mock: MockApi | undefined): Promise<void> {
   await mkdir(RESULTS, { recursive: true });
   const base = path.join(RESULTS, name.replaceAll(/\W+/gu, '-'));
-  await voran.page.screenshot({ path: `${base}.png` });
   await writeFile(
     `${base}.log`,
     [
@@ -53,6 +52,8 @@ async function saveFailure(name: string, voran: Voran, mock: MockApi | undefined
       `# Correction requests: ${String(mock?.requests.length ?? 0)}`,
     ].join('\n'),
   );
+  // Last: it throws if the browser crashed, and the log must be saved by then.
+  await voran.page.screenshot({ path: `${base}.png` });
 }
 
 async function stop(voran: Voran | undefined, mock: MockApi | undefined): Promise<void> {
