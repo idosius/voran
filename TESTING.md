@@ -14,7 +14,7 @@ The `verify` skill (`.claude/skills/verify/`) builds the extension, loads it int
 
 ## Smoke test (CI)
 
-`e2e/` loads the release build (`npm run build:release`) into Chrome for Testing with Puppeteer and drives one correction end to end: the options page opens by itself on install, settings typed on the options page are saved, a correction is applied with Enter, Escape keeps the text and a repeat comes from the cache, and neither the pages nor the background service worker log a CSP or `eval` error. CI runs it for every pull request, so Dependabot bumps that break the extension at runtime fail there; `release.yml` runs it again before signing.
+`e2e/` loads the release build (`npm run build:release`) into Chrome for Testing with Puppeteer and runs three independent scenarios, each with a fresh browser profile and mock API: settings typed on the options page are saved, a correction is applied with Enter, and Escape keeps the text and a repeat comes from the cache. Each also checks that the options page opens by itself on install and that neither the pages nor the background service worker log a CSP or `eval` error. CI runs it for every pull request, so Dependabot bumps that break the extension at runtime fail there; `release.yml` runs it again before signing.
 
 - The release build closes the dialog's shadow root, so the test checks outcomes (the textarea, the API requests, storage) and drives the dialog with the keyboard instead of reading it.
 - The API is never reached: an HTTP proxy (`e2e/mockapi.ts`) sends `api.anthropic.com` to a local mock with a self-signed certificate that Chrome is told to accept, and refuses every other HTTPS host. It also serves the test page.
@@ -27,6 +27,7 @@ Run it locally:
 npm run build:release
 npm run browsers:e2e                 # once: Chrome for Testing into .cache/puppeteer
 npm run test:e2e
+npm run test:e2e -- -t "Escape"      # one scenario
 ```
 
 On failure, screenshots and console errors go to `e2e-results/`. In the Claude Code sandbox Chrome can't start: run these yourself.

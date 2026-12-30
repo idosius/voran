@@ -7,7 +7,7 @@ const config: ViteUserConfig = defineConfig({
     root: import.meta.dirname,
     include: ['**/*.e2e.ts'],
     environment: 'node',
-    // One browser at a time; the scenarios in a file build on each other.
+    // One browser at a time; each scenario starts its own.
     fileParallelism: false,
     sequence: { concurrent: false },
     testTimeout: 60_000,
