@@ -45,8 +45,10 @@ function editableHost(node: Node | null): HTMLElement | null {
 /**
 Snapshot the current selection so it survives focus changes caused by the modal.
 */
-export function captureTarget(doc: Document): Target | null {
-  const active = doc.activeElement;
+export function captureTarget(
+  doc: Document,
+  active: Element | null = doc.activeElement,
+): Target | null {
   if (isTextField(active)) {
     const { selectionStart, selectionEnd } = active;
     if (selectionStart !== null && selectionEnd !== null && selectionStart !== selectionEnd) {
