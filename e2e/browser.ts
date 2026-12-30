@@ -115,6 +115,23 @@ export async function launchVoran(mock: MockApi): Promise<Voran> {
 }
 
 /**
+Stores settings directly, so a correction does not depend on the options form working.
+*/
+export async function seedSettings(
+  voran: Voran,
+  settings: { language: string; apiKey: string },
+): Promise<void> {
+  await voran.options.evaluate(async (items) => chrome.storage.local.set(items), settings);
+}
+
+/**
+The collected errors that come from the extension's content security policy, such as a blocked `eval`.
+*/
+export function policyErrors(voran: Voran): string[] {
+  return voran.errors.filter((line) => /content security|unsafe-eval|evalerror/iu.test(line));
+}
+
+/**
 Selects all text in the test page's textarea and starts a correction the way the context menu does:
 a `voran:start` message to the test page's tab, sent from the options page (which has
 `chrome.tabs`). Resent while the content script has not loaded yet; any other failure is thrown.
