@@ -217,15 +217,10 @@ describe('replace', () => {
         const area = document.createElement('textarea');
         area.value = 'Ich bin müde';
         document.body.append(area);
-        area.focus();
         area.setSelectionRange(0, 3);
         area[flag] = true;
-        // Disabled elements lose focus semantics; focus again where the platform allows it.
-        Object.defineProperty(document, 'activeElement', { value: area, configurable: true });
 
-        expect(captureTarget(document)).toStrictEqual({ kind: 'readonly', original: 'Ich' });
-
-        Reflect.deleteProperty(document, 'activeElement');
+        expect(captureTarget(document, area)).toStrictEqual({ kind: 'readonly', original: 'Ich' });
       },
     );
 
