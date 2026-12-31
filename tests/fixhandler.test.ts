@@ -1,8 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createFixCache } from '../src/cache';
 import { CorrectionError, type fixText } from '../src/correction';
-import { type TabsApi, createFixHandler, sendStart } from '../src/fixhandler';
-import type { FixResult, StartMessage } from '../src/messages';
+import {
+  type MessageEventApi,
+  type RequestActions,
+  type TabsApi,
+  createFixHandler,
+  listenForRequests,
+  sendStart,
+} from '../src/fixhandler';
+import type { FixResponse, FixResult, StartMessage } from '../src/messages';
 import type { PermissionsApi } from '../src/permissions';
 import { fakePermissions, memoryStorage } from './helpers';
 
@@ -231,5 +238,52 @@ describe(sendStart, () => {
 
     await expect(sendStart(fake.tabs, 7, 0, message)).rejects.toBe(lookalike);
     expect(fake.injectContentScript).not.toHaveBeenCalled();
+  });
+});
+
+describe(listenForRequests, () => {
+  const response: FixResponse = { ok: true, result: corrected };
+
+  // Registers the listener on a fake event and delivers one message to it.
+  function deliver(message: unknown): {
+    reply: Promise<FixResponse> | undefined;
+    fix: RequestActions['fix'];
+    openOptions: RequestActions['openOptions'];
+  } {
+    const addListener = vi.fn<MessageEventApi['addListener']>();
+    const fix = vi.fn<RequestActions['fix']>(async () => Promise.resolve(response));
+    const openOptions = vi.fn<RequestActions['openOptions']>();
+    listenForRequests({ addListener }, { fix, openOptions });
+    const reply = addListener.mock.calls[0]?.[0](message);
+    return { reply, fix, openOptions };
+  }
+
+  it('replies to a fix request with the promised response', async () => {
+    const { reply, fix, openOptions } = deliver({ type: 'voran:fix', text: 'Helo.' });
+
+    expect(reply).toBeInstanceOf(Promise);
+    await expect(reply).resolves.toStrictEqual(response);
+    expect(fix).toHaveBeenCalledExactlyOnceWith('Helo.');
+    expect(openOptions).not.toHaveBeenCalled();
+  });
+
+  it('opens the options page without a reply', () => {
+    const { reply, fix, openOptions } = deliver({ type: 'voran:open-options' });
+
+    expect(reply).toBeUndefined();
+    expect(openOptions).toHaveBeenCalledExactlyOnceWith();
+    expect(fix).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['of an unknown type', { type: 'other' }],
+    ['without its text', { type: 'voran:fix' }],
+    ['that is not an object', 'voran:fix'],
+  ])('ignores a message %s', (_label, message) => {
+    const { reply, fix, openOptions } = deliver(message);
+
+    expect(reply).toBeUndefined();
+    expect(fix).not.toHaveBeenCalled();
+    expect(openOptions).not.toHaveBeenCalled();
   });
 });

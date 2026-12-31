@@ -1,7 +1,6 @@
 import { createFixCache } from './cache';
 import { MENU_ID } from './constants';
-import { type TabsApi, createFixHandler, sendStart } from './fixhandler';
-import { type FixResponse, backgroundRequestSchema } from './messages';
+import { type TabsApi, createFixHandler, listenForRequests, sendStart } from './fixhandler';
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   chrome.contextMenus.create({
@@ -56,22 +55,9 @@ const handleFix = createFixHandler({
   cache: fixCache,
 });
 
-// Returns the reply as a promise (Chrome 148, Firefox), or undefined for messages without a reply.
-function onMessage(raw: unknown): Promise<FixResponse> | undefined {
-  const parsed = backgroundRequestSchema.safeParse(raw);
-  if (!parsed.success) {
-    return undefined;
-  }
-  const message = parsed.data;
-  if (message.type === 'voran:open-options') {
+listenForRequests(chrome.runtime.onMessage, {
+  fix: handleFix,
+  openOptions: (): void => {
     void chrome.runtime.openOptionsPage();
-    return undefined;
-  }
-  return handleFix(message.text);
-}
-
-// @types/chrome types this listener as returning void, but the browser sends a returned promise
-// as the reply (Chrome 148, Firefox). Declaring that contract here lets the listener return it.
-const onMessageEvent: chrome.events.Event<(message: unknown) => Promise<FixResponse> | undefined> =
-  chrome.runtime.onMessage;
-onMessageEvent.addListener(onMessage);
+  },
+});

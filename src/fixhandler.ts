@@ -7,7 +7,7 @@ import {
 } from './constants';
 import { CorrectionError, fixText, hasLetters } from './correction';
 import { normalizeSettings } from './languages';
-import type { FixResponse, StartMessage } from './messages';
+import { type FixResponse, type StartMessage, backgroundRequestSchema } from './messages';
 import { NoAccessError, type PermissionsApi, requireApiAccess } from './permissions';
 import { PROVIDER_INFO, apiKeySchema } from './providers';
 
@@ -97,4 +97,38 @@ export async function sendStart(
     await tabs.injectContentScript(tabId, frameId);
     await tabs.sendMessage(tabId, message, frameId);
   }
+}
+
+/**
+The part of `chrome.runtime.onMessage` used here. `@types/chrome` types the listener as returning
+void, but the browser sends a returned promise as the reply (Chrome 148, Firefox).
+*/
+export interface MessageEventApi {
+  readonly addListener: (listener: (message: unknown) => Promise<FixResponse> | undefined) => void;
+}
+
+/**
+What `listenForRequests` runs for each kind of request.
+*/
+export interface RequestActions {
+  readonly fix: (text: string) => Promise<FixResponse>;
+  readonly openOptions: () => void;
+}
+
+/**
+Answers content script requests: replies to `voran:fix`; other messages get no reply.
+*/
+export function listenForRequests(event: MessageEventApi, actions: RequestActions): void {
+  event.addListener((raw): Promise<FixResponse> | undefined => {
+    const parsed = backgroundRequestSchema.safeParse(raw);
+    if (!parsed.success) {
+      return undefined;
+    }
+    const message = parsed.data;
+    if (message.type === 'voran:open-options') {
+      actions.openOptions();
+      return undefined;
+    }
+    return actions.fix(message.text);
+  });
 }
