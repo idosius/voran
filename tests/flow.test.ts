@@ -5,7 +5,7 @@ import { MAX_INPUT_CHARS } from '../src/constants';
 import { type FlowDeps, runCorrection } from '../src/flow';
 import type { FixResponse, FixResult } from '../src/messages';
 import { type Target, captureTarget } from '../src/replace';
-import { hosts, shadowRoot } from './helpers';
+import { hosts, shadowRoot, stubPillBox } from './helpers';
 
 const corrected: FixResult = {
   fixed: 'Ich bin müde.',
@@ -118,12 +118,13 @@ describe(runCorrection, () => {
       screen.getByRole('textbox', { name: 'Message' }),
       'getBoundingClientRect',
     ).mockReturnValue(DOMRect.fromRect({ x: 100, y: 300, width: 200, height: 20 }));
+    stubPillBox();
     const { deps, resolve } = pendingDeps();
     const done = runCorrection(document, deps, '', target, { x: 10, y: 20 });
 
     expect(within(shadowRoot()).getByText('Checking…')).toHaveStyle({
-      left: '200px',
-      top: '310px',
+      left: '140px',
+      top: '290px',
     });
 
     resolve({ ok: true, result: { fixed: 'Ich bim müde.', segments: [] } });

@@ -59,6 +59,17 @@ export function unstubAriaNotify(): void {
 }
 
 /**
+Gives the pending pill a 120 x 40 box. Stubbed on the prototype, because `showPending` creates and
+measures the pill in one call. Undo with `vi.restoreAllMocks()`. Spy on single elements before
+calling this: `vi.spyOn` on an element that inherits a mock returns the shared mock.
+*/
+export function stubPillBox(): void {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(0, 0, 120, 40),
+  );
+}
+
+/**
 The first text node inside an element. Ranges need text nodes, which Testing Library does not query.
 */
 /**

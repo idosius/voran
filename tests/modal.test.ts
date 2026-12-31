@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/dom';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createModal, showApproval, showPending, showToast } from '../src/modal';
-import { hosts, shadowRoot, stubAriaNotify, unstubAriaNotify } from './helpers';
+import { hosts, shadowRoot, stubAriaNotify, stubPillBox, unstubAriaNotify } from './helpers';
 
 function pixels(value: string): number {
   return Number(value.replace('px', ''));
@@ -17,6 +17,7 @@ describe('modal', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   describe(createModal, () => {
@@ -131,19 +132,22 @@ describe('modal', () => {
       it('sits above the correction, or below it when there is no room above', async () => {
         const user = userEvent.setup();
         const { change, tooltip } = open();
+        vi.spyOn(tooltip, 'offsetWidth', 'get').mockReturnValue(80);
+        vi.spyOn(tooltip, 'offsetHeight', 'get').mockReturnValue(30);
         const box = vi.spyOn(change, 'getBoundingClientRect');
         box.mockReturnValue(new DOMRect(100, 300, 50, 20));
         await user.hover(change);
 
-        // The test DOM reports a zero-size tooltip: 6px above the correction's top.
-        expect(tooltip).toHaveStyle({ top: '294px' });
+        // Centred on the correction, with its bottom edge 6px above the correction's top.
+        expect(tooltip).toHaveStyle({ left: '85px', top: '264px' });
         expect(tooltip).toHaveAttribute('data-side', 'above');
 
         await user.unhover(within(shadowRoot()).getByRole('group', { name: 'Corrected text' }));
-        box.mockReturnValue(new DOMRect(100, 2, 50, 20));
+        // The 30px tooltip and its gap would leave 4px above, less than the 8px margin.
+        box.mockReturnValue(new DOMRect(100, 40, 50, 20));
         await user.hover(change);
 
-        expect(tooltip).toHaveStyle({ top: '28px' });
+        expect(tooltip).toHaveStyle({ top: '66px' });
         expect(tooltip).toHaveAttribute('data-side', 'below');
       });
 
@@ -419,7 +423,8 @@ describe('modal', () => {
       await expect(modal.closed).resolves.toBe('apply');
     });
 
-    // The test DOM gives the dialog an empty box at (0, 0), so (50, 50) is outside it.
+    const DIALOG_BOX = new DOMRect(100, 100, 400, 300);
+    const INSIDE = { clientX: 150, clientY: 150 };
     const OUTSIDE = { clientX: 50, clientY: 50 };
 
     it('cancels on a press and release outside the dialog, without closedby support', async () => {
@@ -427,8 +432,9 @@ describe('modal', () => {
       const modal = createModal(document);
       modal.showResult('a', 'b', []);
       const dialog = within(shadowRoot()).getByRole('dialog');
+      vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(DIALOG_BOX);
       await user.click(within(dialog).getByRole('heading', { name: 'Voran' }));
-      await user.click(dialog);
+      await user.pointer({ keys: '[MouseLeft]', target: dialog, coords: INSIDE });
       // Pressed outside but released inside, e.g. a text selection dragged out: not a click outside.
       await user.pointer([
         { keys: '[MouseLeft>]', target: dialog, coords: OUTSIDE },
@@ -451,11 +457,9 @@ describe('modal', () => {
       });
       try {
         createModal(document).showResult('a', 'b', []);
-        await user.pointer({
-          keys: '[MouseLeft]',
-          target: within(shadowRoot()).getByRole('dialog'),
-          coords: OUTSIDE,
-        });
+        const dialog = within(shadowRoot()).getByRole('dialog');
+        vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(DIALOG_BOX);
+        await user.pointer({ keys: '[MouseLeft]', target: dialog, coords: OUTSIDE });
 
         expect(hosts()).toHaveLength(1);
       } finally {
@@ -526,12 +530,13 @@ describe('modal', () => {
     });
 
     it('covers the text when given an anchor', () => {
+      stubPillBox();
       const dismiss = showPending(document, { top: 300, left: 100, width: 200, height: 20 });
 
-      // The test DOM reports a zero-size pill: centred on the anchor's centre (200, 310).
+      // The 120 x 40 pill is centred on the anchor's centre (200, 310).
       expect(within(shadowRoot()).getByText('Checking…')).toHaveStyle({
-        left: '200px',
-        top: '310px',
+        left: '140px',
+        top: '290px',
       });
 
       dismiss();
@@ -546,14 +551,17 @@ describe('modal', () => {
     });
 
     it('stays on screen when the mouse is at the viewport edge', () => {
+      stubPillBox();
       const dismiss = showPending(document, {
         x: window.innerWidth + 500,
         y: window.innerHeight + 500,
       });
-      const pill = within(shadowRoot()).getByText('Checking…');
 
-      expect(pixels(getComputedStyle(pill).left)).toBeLessThanOrEqual(window.innerWidth);
-      expect(pixels(getComputedStyle(pill).top)).toBeLessThanOrEqual(window.innerHeight);
+      // The 120 x 40 pill keeps an 8px margin to the right and bottom edges.
+      expect(within(shadowRoot()).getByText('Checking…')).toHaveStyle({
+        left: `${String(window.innerWidth - 128)}px`,
+        top: `${String(window.innerHeight - 48)}px`,
+      });
 
       dismiss();
     });
