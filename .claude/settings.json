@@ -24,7 +24,8 @@
       "allowedDomains": [
         "registry.npmjs.org",
         "cdn.playwright.dev",
-        "playwright.download.prss.microsoft.com"
+        "playwright.download.prss.microsoft.com",
+        "github.com"
       ]
     },
     "filesystem": {
