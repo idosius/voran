@@ -25,12 +25,11 @@ Run it locally:
 
 ```sh
 npm run build:release
-npm run browsers:e2e                 # once: Chrome for Testing into .cache/puppeteer
-npm run test:e2e
+npm run test:e2e                     # first installs Chrome for Testing into .cache/puppeteer if missing
 npm run test:e2e -- -t "Escape"      # one scenario
 ```
 
-On failure, screenshots and console errors go to `e2e-results/`. In the Claude Code sandbox Chrome can't start: run these yourself.
+On failure, screenshots and console errors go to `e2e-results/`. Run `test:e2e` outside the Claude Code sandbox: Chrome can't start there and local ports are blocked (`listen EPERM`). `browsers:e2e` alone works inside it if `storage.googleapis.com` is allowed for the command (`NODE_USE_ENV_PROXY` sends Puppeteer's download through the sandbox proxy).
 
 Chrome only: Firefox 161 treats extension pages as privileged, and neither WebDriver BiDi (Puppeteer) nor geckodriver (Selenium) may navigate to them or run scripts there, so a test cannot seed settings or start a correction. Firefox is covered by `npm run lint:firefox` and the manual checklist.
 

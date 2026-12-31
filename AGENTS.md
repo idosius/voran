@@ -13,7 +13,7 @@ npm run lint:firefox   # web-ext lint --self-hosted (build first)
 npm run check          # typecheck + lint (--max-warnings 0) + format:check + test:coverage
 npm run test:coverage  # vitest with coverage thresholds (npm test runs without)
 npx vitest run tests/diff.test.ts   # one file; -t "name" for one test
-npm run test:e2e       # smoke test: release build in Chrome, mocked API (needs build:release, browsers:e2e)
+npm run test:e2e       # smoke test: release build in Chrome, mocked API (needs build:release; installs Chrome if missing; run outside the Claude Code sandbox)
 node eval/run.mjs --fake perfect    # free eval self-check (must fail)
 ANTHROPIC_API_KEY=... node eval/run.mjs --label NAME  # eval vs eval/results/baseline.json; --provider openai needs OPENAI_API_KEY too (judge stays Claude)
 ```

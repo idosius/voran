@@ -20,8 +20,9 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "pretest:e2e": "npm run browsers:e2e",
     "test:e2e": "vitest run -c e2e/vitest.config.ts",
-    "browsers:e2e": "puppeteer browsers install chrome",
+    "browsers:e2e": "NODE_USE_ENV_PROXY=1 puppeteer browsers install chrome",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:coverage"
   },
   "lint-staged": {
